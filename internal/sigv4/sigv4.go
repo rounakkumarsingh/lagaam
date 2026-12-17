@@ -1,8 +1,12 @@
 package sigv4
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -35,15 +39,110 @@ type Authorization struct {
 	Date          string   // credential scope date, yyyymmdd
 	Region        string   // credential scope region
 	Service       string   // credential scope service (the signing name)
-	SignedHeaders []string // as listed, lowercase
+	SignedHeaders []string // as listed in the header
 	Signature     string   // 64 lowercase hex characters
 }
 
 // ParseAuthorization parses an "AWS4-HMAC-SHA256 Credential=..., SignedHeaders=..., Signature=..."
 // header value. Any failure wraps ErrMalformed.
 func ParseAuthorization(header string) (Authorization, error) {
-	// TODO(rounak): implement.
-	return Authorization{}, ErrNotImplemented
+	rest, ok := strings.CutPrefix(strings.TrimSpace(header), Algorithm)
+	if !ok || rest == "" || (rest[0] != ' ' && rest[0] != '\t') {
+		return Authorization{}, fmt.Errorf("%w: header must start with %s", ErrMalformed, Algorithm)
+	}
+
+	var (
+		a                          Authorization
+		haveCred, haveSH, haveSign bool
+	)
+	// Fields are comma separated, in any order, with optional whitespace around commas.
+	for _, part := range strings.Split(rest, ",") {
+		key, val, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok {
+			return Authorization{}, fmt.Errorf("%w: field without '='", ErrMalformed)
+		}
+		var err error
+		switch key {
+		case "Credential":
+			if haveCred {
+				return Authorization{}, fmt.Errorf("%w: duplicate Credential", ErrMalformed)
+			}
+			haveCred = true
+			err = parseCredential(&a, val)
+		case "SignedHeaders":
+			if haveSH {
+				return Authorization{}, fmt.Errorf("%w: duplicate SignedHeaders", ErrMalformed)
+			}
+			haveSH = true
+			err = parseSignedHeaders(&a, val)
+		case "Signature":
+			if haveSign {
+				return Authorization{}, fmt.Errorf("%w: duplicate Signature", ErrMalformed)
+			}
+			haveSign = true
+			err = parseSignature(&a, val)
+		default:
+			err = fmt.Errorf("unknown field %q", key)
+		}
+		if err != nil {
+			return Authorization{}, fmt.Errorf("%w: %w", ErrMalformed, err)
+		}
+	}
+	if !haveCred || !haveSH || !haveSign {
+		return Authorization{}, fmt.Errorf("%w: need Credential, SignedHeaders and Signature", ErrMalformed)
+	}
+	return a, nil
+}
+
+// parseCredential parses "<key id>/<yyyymmdd>/<region>/<service>/aws4_request".
+func parseCredential(a *Authorization, v string) error {
+	parts := strings.Split(v, "/")
+	if len(parts) != 5 || parts[4] != "aws4_request" {
+		return errors.New("credential scope must be <key>/<date>/<region>/<service>/aws4_request")
+	}
+	if len(parts[1]) != 8 || strings.Trim(parts[1], "0123456789") != "" {
+		return errors.New("credential scope date must be yyyymmdd")
+	}
+	for _, p := range parts[:4] {
+		if !isToken(p) {
+			return errors.New("credential scope has an empty or invalid component")
+		}
+	}
+	a.AccessKeyID, a.Date, a.Region, a.Service = parts[0], parts[1], parts[2], parts[3]
+	return nil
+}
+
+func parseSignedHeaders(a *Authorization, v string) error {
+	names := strings.Split(v, ";")
+	for _, n := range names {
+		if !isToken(n) {
+			return errors.New("SignedHeaders has an empty or invalid header name")
+		}
+	}
+	a.SignedHeaders = names
+	return nil
+}
+
+func parseSignature(a *Authorization, v string) error {
+	if len(v) != 64 || strings.Trim(v, "0123456789abcdef") != "" {
+		return errors.New("signature must be 64 lowercase hex characters")
+	}
+	a.Signature = v
+	return nil
+}
+
+// isToken reports whether s is non-empty printable ASCII without the separators that the
+// header grammar uses, so a parsed field can never smuggle in a delimiter.
+func isToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c <= ' ' || c >= 0x7f || c == '/' || c == ',' || c == ';' || c == '=' {
+			return false
+		}
+	}
+	return true
 }
 
 // CanonicalRequest builds the SigV4 canonical request string for req.
@@ -62,8 +161,8 @@ func CanonicalRequest(req *http.Request, signedHeaders []string, payloadHash str
 // "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + hex(sha256(canonicalRequest)).
 // scope is "yyyymmdd/region/service/aws4_request".
 func StringToSign(amzDate, scope, canonicalRequest string) string {
-	// TODO(rounak): implement.
-	return ""
+	sum := sha256.Sum256([]byte(canonicalRequest))
+	return Algorithm + "\n" + amzDate + "\n" + scope + "\n" + hex.EncodeToString(sum[:])
 }
 
 // Verify checks the SigV4 signature on req against secret, using the current time.
