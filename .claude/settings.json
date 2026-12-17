@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "CGO_ENABLED": "0",
+    "AWS_CONFIG_FILE": "/dev/null",
+    "AWS_SHARED_CREDENTIALS_FILE": "/dev/null",
+    "AWS_EC2_METADATA_DISABLED": "true"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(go build *)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(go generate *)",
+      "Bash(go mod tidy)",
+      "Bash(go mod download)",
+      "Bash(go run ./tools/*)",
+      "Bash(gofmt *)",
+      "Bash(golangci-lint *)",
+      "Bash(make gen)",
+      "Bash(make test)",
+      "Bash(make lint)",
+      "Bash(make fuzz)",
+      "Bash(make bench)",
+      "Bash(make build)",
+      "Bash(make lambda)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)",
+      "WebFetch(domain:pkg.go.dev)",
+      "WebFetch(domain:docs.aws.amazon.com)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:smithy.io)",
+      "WebFetch(domain:docs.cedarpolicy.com)",
+      "WebFetch(domain:discord.com)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(go get *)",
+      "Bash(make e2e)",
+      "Bash(docker *)",
+      "Bash(sam *)"
+    ],
+    "deny": [
+      "Read(~/.aws/**)",
+      "Read(~/.config/op/**)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(aws *)",
+      "Bash(op *)",
+      "Bash(sam deploy *)",
+      "Bash(sam sync *)",
+      "Bash(sam delete *)",
+      "Bash(make deploy *)",
+      "Bash(make demo-setup *)",
+      "Bash(make demo-teardown *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git rebase *)",
+      "Bash(git reset --hard *)",
+      "Bash(git commit --amend *)"
+    ]
+  }
+}
