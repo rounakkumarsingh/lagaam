@@ -1,11 +1,15 @@
 package sigv4
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -153,8 +157,117 @@ func isToken(s string) bool {
 // non-S3 behaviour of URI-encoding the already-encoded path a second time; S3 passes false.
 // A header in signedHeaders that the request lacks wraps ErrMissingHeader.
 func CanonicalRequest(req *http.Request, signedHeaders []string, payloadHash string, escapePath bool) (string, error) {
-	// TODO(rounak): implement.
-	return "", ErrNotImplemented
+	uri := req.URL.EscapedPath()
+	if uri == "" {
+		uri = "/"
+	}
+	if escapePath {
+		uri = uriEncode(uri, true)
+	}
+
+	query, err := canonicalQuery(req.URL.RawQuery)
+	if err != nil {
+		return "", err
+	}
+
+	names := make([]string, 0, len(signedHeaders))
+	for _, h := range signedHeaders {
+		names = append(names, strings.ToLower(h))
+	}
+	sort.Strings(names)
+
+	var b strings.Builder
+	b.WriteString(req.Method + "\n" + uri + "\n" + query + "\n")
+	for i, name := range names {
+		if i > 0 && names[i-1] == name {
+			continue
+		}
+		value, ok := headerValue(req, name)
+		if !ok {
+			return "", fmt.Errorf("%w: %s", ErrMissingHeader, name)
+		}
+		b.WriteString(name + ":" + value + "\n")
+	}
+	b.WriteString("\n" + strings.Join(dedupe(names), ";") + "\n" + payloadHash)
+	return b.String(), nil
+}
+
+func dedupe(sorted []string) []string {
+	out := sorted[:0:0]
+	for i, n := range sorted {
+		if i == 0 || sorted[i-1] != n {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// canonicalQuery decodes the raw query, re-encodes every key and value with the SigV4 rules
+// and sorts by encoded key, then encoded value.
+func canonicalQuery(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return "", fmt.Errorf("%w: query string: %w", ErrMalformed, err)
+	}
+	pairs := make([]string, 0, len(values))
+	for k, vs := range values {
+		ek := uriEncode(k, false)
+		for _, v := range vs {
+			pairs = append(pairs, ek+"="+uriEncode(v, false))
+		}
+	}
+	sort.Strings(pairs)
+	return strings.Join(pairs, "&"), nil
+}
+
+// headerValue returns the canonical value of a header: each value trimmed, runs of spaces and
+// tabs collapsed to one space, multiple values joined with a comma.
+func headerValue(req *http.Request, name string) (string, bool) {
+	switch name {
+	case "host":
+		host := req.Host
+		if host == "" {
+			host = req.URL.Host
+		}
+		return host, host != ""
+	}
+	vals := req.Header.Values(name)
+	if len(vals) == 0 {
+		// The SDK signs Content-Length from the request's length, not from a header.
+		if name == "content-length" && req.ContentLength > 0 {
+			return strconv.FormatInt(req.ContentLength, 10), true
+		}
+		return "", false
+	}
+	out := make([]string, len(vals))
+	for i, v := range vals {
+		out[i] = strings.Join(strings.Fields(v), " ")
+	}
+	return strings.Join(out, ","), true
+}
+
+const upperHex = "0123456789ABCDEF"
+
+// uriEncode percent-encodes everything except the unreserved characters A-Z a-z 0-9 - _ . ~
+// and, when keepSlash is set, '/'.
+func uriEncode(s string, keepSlash bool) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9',
+			c == '-', c == '_', c == '.', c == '~', c == '/' && keepSlash:
+			b.WriteByte(c)
+		default:
+			b.WriteByte('%')
+			b.WriteByte(upperHex[c>>4])
+			b.WriteByte(upperHex[c&15])
+		}
+	}
+	return b.String()
 }
 
 // StringToSign builds the string to sign:
@@ -181,6 +294,74 @@ func Verify(req *http.Request, body []byte, secret string) (Authorization, error
 // the signature only covers the header value). Without the header, hash body directly.
 // The path is double-encoded unless the credential scope service is "s3".
 func VerifyAt(req *http.Request, body []byte, secret string, now time.Time) (Authorization, error) {
-	// TODO(rounak): implement.
-	return Authorization{}, ErrNotImplemented
+	auth, err := ParseAuthorization(req.Header.Get("Authorization"))
+	if err != nil {
+		return Authorization{}, err
+	}
+	if !contains(auth.SignedHeaders, "host") {
+		return Authorization{}, fmt.Errorf("%w: host must be a signed header", ErrMalformed)
+	}
+
+	amzDate := req.Header.Get("X-Amz-Date")
+	if amzDate == "" {
+		return Authorization{}, fmt.Errorf("%w: X-Amz-Date", ErrMissingHeader)
+	}
+	signedAt, err := time.Parse("20060102T150405Z", amzDate)
+	if err != nil || amzDate[:8] != auth.Date {
+		return Authorization{}, fmt.Errorf("%w: X-Amz-Date does not match the credential scope date", ErrMalformed)
+	}
+	if skew := now.Sub(signedAt); skew > MaxClockSkew || skew < -MaxClockSkew {
+		return Authorization{}, fmt.Errorf("%w: signed at %s", ErrExpired, amzDate)
+	}
+
+	// The signature covers the x-amz-content-sha256 header value, not the body, so a hex
+	// value there must be checked against the body we actually received.
+	sum := sha256.Sum256(body)
+	bodyHash := hex.EncodeToString(sum[:])
+	payloadHash := bodyHash
+	if h := req.Header.Get("X-Amz-Content-Sha256"); h != "" {
+		payloadHash = h
+		if isHexHash(h) && h != bodyHash {
+			return Authorization{}, fmt.Errorf("%w: body does not match x-amz-content-sha256", ErrSignatureMismatch)
+		}
+	}
+
+	canonical, err := CanonicalRequest(req, auth.SignedHeaders, payloadHash, auth.Service != "s3")
+	if err != nil {
+		return Authorization{}, err
+	}
+	scope := auth.Date + "/" + auth.Region + "/" + auth.Service + "/aws4_request"
+	key := signingKey(secret, auth.Date, auth.Region, auth.Service)
+	want := hex.EncodeToString(hmacSHA256(key, []byte(StringToSign(amzDate, scope, canonical))))
+	if !hmac.Equal([]byte(want), []byte(auth.Signature)) {
+		return Authorization{}, ErrSignatureMismatch
+	}
+	return auth, nil
+}
+
+func isHexHash(s string) bool {
+	return len(s) == 64 && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+func contains(list []string, want string) bool {
+	for _, v := range list {
+		if strings.EqualFold(v, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func hmacSHA256(key, data []byte) []byte {
+	m := hmac.New(sha256.New, key)
+	m.Write(data)
+	return m.Sum(nil)
+}
+
+// signingKey derives the SigV4 key: HMAC chain over date, region, service, "aws4_request".
+func signingKey(secret, date, region, service string) []byte {
+	k := hmacSHA256([]byte("AWS4"+secret), []byte(date))
+	k = hmacSHA256(k, []byte(region))
+	k = hmacSHA256(k, []byte(service))
+	return hmacSHA256(k, []byte("aws4_request"))
 }
