@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "fcbb48d2-6a95-403c-ae03-5ab9e527b8bc"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "Content-Length": [
+      "51"
+    ],
+    "Content-Type": [
+      "application/x-www-form-urlencoded; charset=utf-8"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/Z,g,E,N,b cfg/retry-mode#standard md/installer#script-exe sid/328c43d0e480 md/distrib#omarchy.4 md/prompt#off md/command#ec2.describe-availability-zones"
+    ]
+  },
+  "service": "ec2",
+  "region": "ap-south-1",
+  "operation": "DescribeAvailabilityZones",
+  "protocol": "query",
+  "body_length": 51,
+  "action": "DescribeAvailabilityZones",
+  "version": "2016-11-15"
+}

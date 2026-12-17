@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "a2b0036c-5c13-4467-ac3b-ab783a0a6a36"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "Content-Length": [
+      "43"
+    ],
+    "Content-Type": [
+      "application/x-www-form-urlencoded; charset=utf-8"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/Z,g,E,N,b cfg/retry-mode#standard md/installer#script-exe sid/328c43d0e480 md/distrib#omarchy.4 md/prompt#off md/command#iam.get-account-summary"
+    ]
+  },
+  "service": "iam",
+  "region": "ap-south-1",
+  "operation": "GetAccountSummary",
+  "protocol": "query",
+  "body_length": 43,
+  "action": "GetAccountSummary",
+  "version": "2010-05-08"
+}

@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "a82ffd50-758a-4bff-ac21-c68f48b74d31"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "Content-Length": [
+      "57"
+    ],
+    "Content-Type": [
+      "application/x-www-form-urlencoded; charset=utf-8"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/Z,g,E,C,N,b cfg/retry-mode#standard md/installer#script-exe sid/328c43d0e480 md/distrib#omarchy.4 md/prompt#off md/command#ec2.describe-volumes"
+    ]
+  },
+  "service": "ec2",
+  "region": "ap-south-1",
+  "operation": "DescribeVolumes",
+  "protocol": "query",
+  "body_length": 57,
+  "action": "DescribeVolumes",
+  "version": "2016-11-15"
+}

@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "049312fe-b2ce-4d94-856c-a94e5275e9cf"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/Z,g,E,C,N,b cfg/retry-mode#standard md/installer#script-exe sid/328c43d0e480 md/distrib#omarchy.4 md/prompt#off md/command#s3.ls"
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "unknown",
+  "protocol": "unknown",
+  "body_length": 0
+}
