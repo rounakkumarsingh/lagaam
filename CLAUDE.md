@@ -12,14 +12,19 @@ Lagaam is a local proxy that sits between AI coding agents (Claude Code, Kiro, C
 
 ## Who writes what
 
-| Area | Owner | Claude's role |
-| --- | --- | --- |
-| `internal/sigv4` (placeholder verifier, re-signing) | Rounak | Write failing tests and test vectors first, define exported types and signatures with `TODO` bodies so it compiles, review, explain |
-| `internal/classify` (protocol detection, REST router, resource ids) | Rounak | Same as above |
-| `internal/policy` (Cedar adapter, allow/deny/ask, grants) | Rounak | Same as above |
-| Everything else: `cmd/lagaam`, `internal/proxy`, `internal/awserr`, `internal/audit`, `internal/config`, `internal/secrets`, `internal/discord`, `internal/approvalapi`, `cmd/approvals`, `tools/gen`, `template.yaml`, Makefile, CI, `scripts/demo` | Claude | Implement; Rounak reviews |
+Claude implements everything, including the core packages (`internal/sigv4`,
+`internal/classify`, `internal/policy`), with two exceptions:
 
-In the three core packages, **do not write function bodies** unless Rounak explicitly says "implement it". Tests, stubs, reviews and explanations are always welcome there.
+- `internal/sigv4` Verify and the canonical-request builder: Rounak writes
+  these. Claude writes the tests and reviews.
+- Any design choice not settled in `docs/DESIGN.md`: propose 2 options with
+  trade-offs and wait for Rounak to pick. Don't decide silently.
+
+After finishing any task in a core package:
+
+1. Summarise the key decisions and edge cases in 3-5 bullets.
+2. Ask Rounak 2 questions about the code that an interviewer might ask, and
+   wait for his answers before moving to the next task.
 
 ## Request flow (summary)
 
