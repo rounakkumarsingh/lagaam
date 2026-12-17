@@ -10,6 +10,10 @@
 #   scripts/iam-setup.sh --dry-run 123456789012   # print what would happen, call nothing
 #   scripts/iam-setup.sh 123456789012
 #
+# AWS_PROFILE must be set explicitly (no silent fallback to whatever the default is), and the
+# account behind it must equal ACCOUNT_ID or the script refuses. Every IAM resource it creates
+# is tagged Project=lagaam (inline policies and access keys cannot be tagged).
+#
 # It fails fast if any of the three resources already exists and never modifies existing
 # ones. It does NOT create an access key: the command is printed at the end for you to run.
 set -euo pipefail
@@ -19,7 +23,9 @@ usage() {
 Usage: scripts/iam-setup.sh [--dry-run] ACCOUNT_ID
 
   ACCOUNT_ID   12-digit AWS account id (must match the credentials you run this with)
-  --dry-run    print the rendered policies and commands; make no AWS call at all
+  --dry-run    print the rendered policies and commands only; make no AWS call at all
+
+Requires AWS_PROFILE to be set; the profile's account must equal ACCOUNT_ID.
 EOF
 }
 
@@ -45,6 +51,9 @@ done
 [[ -n "$ACCOUNT_ID" ]] || { usage >&2; die "an account id is required"; }
 [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || die "account id must be exactly 12 digits, got: $ACCOUNT_ID"
 
+[[ -n "${AWS_PROFILE:-}" ]] ||
+  die "AWS_PROFILE must be set explicitly, e.g. AWS_PROFILE=my-admin $0 $ACCOUNT_ID"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY_DIR="$REPO_ROOT/deploy/iam"
 
@@ -53,6 +62,7 @@ BROKER_USER="lagaam-broker"
 BROKER_POLICY="lagaam-broker-assume-agent"
 AGENT_ROLE="lagaam-agent"
 AGENT_POLICY="lagaam-agent-permissions"
+TAGS=(--tags Key=Project,Value=lagaam)
 BOUNDARY_ARN="arn:aws:iam::${ACCOUNT_ID}:policy/${BOUNDARY_NAME}"
 ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/${AGENT_ROLE}"
 
@@ -99,7 +109,7 @@ if ((DRY_RUN)); then
     jq -c . "$WORK/$name.json"
   done
 else
-  echo "Checking credentials and existing resources..."
+  echo "Checking credentials and existing resources (profile $AWS_PROFILE)..."
   actual="$(aws sts get-caller-identity --query Account --output text)" ||
     die "could not call sts:GetCallerIdentity; are your AWS credentials configured?"
   [[ "$actual" == "$ACCOUNT_ID" ]] ||
@@ -110,16 +120,26 @@ else
 fi
 
 echo
+echo "Resources this script will create in account ${ACCOUNT_ID} (profile ${AWS_PROFILE}):"
+echo "  policy  ${BOUNDARY_ARN}  [Project=lagaam]"
+echo "  user    ${BROKER_USER}  [Project=lagaam]"
+echo "    inline policy ${BROKER_POLICY} (not taggable)"
+echo "  role    ${ROLE_ARN}  [Project=lagaam]"
+echo "    inline policy ${AGENT_POLICY} (not taggable)"
+echo "  No access key is created."
+
+echo
 echo "1/4 permissions boundary"
 step iam create-policy \
   --policy-name "$BOUNDARY_NAME" \
   --description "Lagaam agent permissions boundary: allow all, deny account-level damage" \
   --policy-document "file://$WORK/boundary.json" \
+  "${TAGS[@]}" \
   --query Policy.Arn --output text
 
 echo
 echo "2/4 broker user and its inline policy"
-step iam create-user --user-name "$BROKER_USER"
+step iam create-user --user-name "$BROKER_USER" "${TAGS[@]}"
 step iam put-user-policy \
   --user-name "$BROKER_USER" \
   --policy-name "$BROKER_POLICY" \
@@ -132,7 +152,8 @@ if ((DRY_RUN)); then
     --role-name "$AGENT_ROLE" \
     --description "Role Lagaam assumes and re-signs coding agent requests as" \
     --assume-role-policy-document "file://$WORK/trust.json" \
-    --permissions-boundary "$BOUNDARY_ARN"
+    --permissions-boundary "$BOUNDARY_ARN" \
+    "${TAGS[@]}"
 else
   # A freshly created user can take a few seconds to be visible as a trust principal.
   aws iam wait user-exists --user-name "$BROKER_USER"
@@ -143,7 +164,8 @@ else
       --role-name "$AGENT_ROLE" \
       --description "Role Lagaam assumes and re-signs coding agent requests as" \
       --assume-role-policy-document "file://$WORK/trust.json" \
-      --permissions-boundary "$BOUNDARY_ARN" 2>&1)"; then
+      --permissions-boundary "$BOUNDARY_ARN" \
+      "${TAGS[@]}" 2>&1)"; then
       created=1
       break
     fi
@@ -175,7 +197,7 @@ cat <<EOF
 Next, run these yourself. This script does not create an access key.
 
   # 1. Create the broker user's key (shown once; copy it straight into the profile below)
-  aws iam create-access-key --user-name ${BROKER_USER}
+  aws iam create-access-key --user-name ${BROKER_USER}   # keys cannot be tagged
 
   # 2. Store it in a named profile for now (lagaam init will move it to 1Password/keyring)
   aws configure --profile ${BROKER_USER}

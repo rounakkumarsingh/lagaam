@@ -6,7 +6,11 @@
 # runs it.
 #
 #   make build
-#   scripts/fixtures.sh --role-arn arn:aws:iam::123456789012:role/lagaam-agent
+#   AWS_PROFILE=lagaam-broker scripts/fixtures.sh 123456789012 \
+#     --role-arn arn:aws:iam::123456789012:role/lagaam-agent
+#
+# AWS_PROFILE must be set explicitly. The script calls `aws sts get-caller-identity` first and
+# refuses unless the account equals ACCOUNT_ID (and the role ARN is in that account too).
 #
 # Every command is a list/describe/get/head call. s3, ec2 and iam are not forwarded by this
 # version of Lagaam, so those fail with AccessDenied: that is fine, because the request is
@@ -115,8 +119,9 @@ fi
 # ---------------------------------------------------------------------------------------
 usage() {
   cat <<'EOF'
-Usage: scripts/fixtures.sh --role-arn ARN [--region REGION] [--lagaam PATH] [--skip-cli] [--skip-boto3]
+Usage: AWS_PROFILE=name scripts/fixtures.sh ACCOUNT_ID --role-arn ARN [--region REGION] [--lagaam PATH] [--skip-cli] [--skip-boto3]
 
+  ACCOUNT_ID   12-digit account id; must match the account of AWS_PROFILE and of the role
   --role-arn   role the proxy assumes (arn:aws:iam::<account>:role/lagaam-agent)
   --region     region for the agent (default: ap-south-1)
   --lagaam     path to the lagaam binary (default: bin/lagaam, built by `make build`)
@@ -126,6 +131,7 @@ EOF
 }
 
 ROLE_ARN=""
+ACCOUNT_ID=""
 REGION="ap-south-1"
 LAGAAM="$REPO_ROOT/bin/lagaam"
 DO_CLI=1
@@ -138,13 +144,30 @@ while [[ $# -gt 0 ]]; do
     --skip-cli) DO_CLI=0 ;;
     --skip-boto3) DO_BOTO3=0 ;;
     -h | --help) usage; exit 0 ;;
-    *) usage >&2; die "unknown argument: $1" ;;
+    -*) usage >&2; die "unknown argument: $1" ;;
+    *)
+      [[ -z "$ACCOUNT_ID" ]] || { usage >&2; die "more than one account id given"; }
+      ACCOUNT_ID="$1"
+      ;;
   esac
   shift
 done
+[[ -n "$ACCOUNT_ID" ]] || { usage >&2; die "an account id is required"; }
+[[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || die "account id must be exactly 12 digits, got: $ACCOUNT_ID"
 [[ -n "$ROLE_ARN" ]] || { usage >&2; die "--role-arn is required"; }
+[[ "$ROLE_ARN" == "arn:aws:iam::${ACCOUNT_ID}:role/"* ]] ||
+  die "role ARN $ROLE_ARN is not a role in account $ACCOUNT_ID"
+[[ -n "${AWS_PROFILE:-}" ]] ||
+  die "AWS_PROFILE must be set explicitly, e.g. AWS_PROFILE=lagaam-broker $0 $ACCOUNT_ID ..."
 [[ -x "$LAGAAM" ]] || die "$LAGAAM not found or not executable; run 'make build' first"
 command -v aws >/dev/null || ((DO_CLI == 0)) || die "the aws CLI is not installed (use --skip-cli to skip it)"
+
+command -v aws >/dev/null || die "the aws CLI is required for the account check"
+actual="$(aws sts get-caller-identity --query Account --output text </dev/null)" ||
+  die "could not call sts:GetCallerIdentity with profile $AWS_PROFILE"
+[[ "$actual" == "$ACCOUNT_ID" ]] ||
+  die "profile $AWS_PROFILE is account $actual, but you asked for $ACCOUNT_ID"
+echo "Account check passed: profile $AWS_PROFILE is $ACCOUNT_ID"
 
 cd "$REPO_ROOT" || die "cannot cd to $REPO_ROOT"
 
