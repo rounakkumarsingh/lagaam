@@ -1,0 +1,407 @@
+package proxy
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+
+	"github.com/rounakkumarsingh/lagaam/internal/awserr"
+	"github.com/rounakkumarsingh/lagaam/internal/classify"
+	"github.com/rounakkumarsingh/lagaam/internal/sigv4"
+)
+
+// DefaultMaxBodyBytes caps buffered JSON and Query request bodies at 1 MB.
+const DefaultMaxBodyBytes = 1 << 20
+
+// Verifier checks the placeholder signature on an incoming request.
+type Verifier func(req *http.Request, body []byte) (sigv4.Authorization, error)
+
+// Classifier identifies the service, region and operation of a verified request.
+type Classifier func(req *http.Request, body []byte, auth sigv4.Authorization) classify.Result
+
+// Config holds everything a Server needs. Zero values for the optional fields select the
+// production behaviour.
+type Config struct {
+	// PlaceholderKeyID and PlaceholderSecret are the per-session credentials the agent signs with.
+	PlaceholderKeyID  string
+	PlaceholderSecret string
+
+	// Credentials supplies the real role credentials used to re-sign forwarded requests.
+	Credentials aws.CredentialsProvider
+
+	Verify    Verifier          // default: sigv4.Verify with PlaceholderSecret
+	Classify  Classifier        // default: classify.Classify
+	Policy    Policy            // default: AllowAll
+	Resolver  Resolver          // default: DefaultResolver
+	Signer    Signer            // default: AWS SDK v4 signer
+	Transport http.RoundTripper // default: NewTransport()
+	Recorder  Recorder          // optional: sanitized request capture
+	Logger    *slog.Logger      // default: slog.Default()
+
+	MaxBodyBytes int64            // default: DefaultMaxBodyBytes
+	Now          func() time.Time // default: time.Now
+}
+
+// Server is the local AWS proxy. It implements http.Handler.
+type Server struct {
+	cfg Config
+	log *slog.Logger
+}
+
+// New validates cfg, fills in defaults and returns a Server.
+func New(cfg Config) (*Server, error) {
+	if cfg.PlaceholderKeyID == "" || cfg.PlaceholderSecret == "" {
+		return nil, errors.New("proxy: placeholder key id and secret are required")
+	}
+	if cfg.Credentials == nil {
+		return nil, errors.New("proxy: a credentials provider is required")
+	}
+	if cfg.Verify == nil {
+		secret := cfg.PlaceholderSecret
+		cfg.Verify = func(req *http.Request, body []byte) (sigv4.Authorization, error) {
+			return sigv4.Verify(req, body, secret)
+		}
+	}
+	if cfg.Classify == nil {
+		cfg.Classify = classify.Classify
+	}
+	if cfg.Policy == nil {
+		cfg.Policy = AllowAll{}
+	}
+	if cfg.Resolver == nil {
+		cfg.Resolver = DefaultResolver
+	}
+	if cfg.Signer == nil {
+		cfg.Signer = newSDKSigner()
+	}
+	if cfg.Transport == nil {
+		cfg.Transport = NewTransport()
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if cfg.MaxBodyBytes <= 0 {
+		cfg.MaxBodyBytes = DefaultMaxBodyBytes
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Server{cfg: cfg, log: cfg.Logger}, nil
+}
+
+// NewTransport returns the upstream transport. Compression is left alone (the agent's
+// Accept-Encoding passes through and the response is relayed byte for byte), and redirects
+// are never followed because RoundTrip is called directly.
+func NewTransport() *http.Transport {
+	return &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
+		DisableCompression:    true,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 2 * time.Minute,
+		IdleConnTimeout:       90 * time.Second,
+		MaxIdleConnsPerHost:   10,
+	}
+}
+
+// outcome is what a request did, for the access log.
+type outcome struct {
+	res      classify.Result
+	decision string
+}
+
+// ServeHTTP verifies, classifies, authorises, re-signs and forwards one request.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	sw := &statusWriter{ResponseWriter: w}
+	o := outcome{res: classify.Result{Service: classify.Unknown, Region: classify.Unknown, Operation: classify.Unknown}, decision: "-"}
+
+	defer func() {
+		if rec := recover(); rec != nil {
+			s.log.Error("panic while handling request", "panic", fmt.Sprint(rec))
+			if sw.status == 0 {
+				awserr.Error(guessProtocol(r), http.StatusInternalServerError, awserr.CodeInternalFailure,
+					"Lagaam hit an internal error handling this request.").Write(sw)
+			}
+		}
+		s.log.Info("request",
+			"method", r.Method,
+			"service", o.res.Service,
+			"region", o.res.Region,
+			"operation", o.res.Operation,
+			"decision", o.decision,
+			"status", sw.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
+	}()
+
+	s.handle(sw, r, &o)
+}
+
+func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
+	p := guessProtocol(r)
+	ctx := r.Context()
+
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			o.decision = "rejected"
+			awserr.Error(p, http.StatusRequestEntityTooLarge, awserr.CodeRequestTooLarge,
+				fmt.Sprintf("Lagaam only buffers JSON and Query requests up to %d bytes.", s.cfg.MaxBodyBytes)).Write(w)
+			return
+		}
+		o.decision = "rejected"
+		awserr.Error(p, http.StatusBadRequest, "InvalidRequest", "Lagaam could not read the request body.").Write(w)
+		return
+	}
+
+	// 1. Local authentication: the request must be signed with this session's placeholder secret.
+	auth, err := s.cfg.Verify(r, body)
+	if err != nil {
+		o.decision = "unauthenticated"
+		s.log.Debug("placeholder signature rejected", "error", err.Error())
+		s.denyAuth(w, p, err)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(auth.AccessKeyID), []byte(s.cfg.PlaceholderKeyID)) != 1 {
+		o.decision = "unauthenticated"
+		awserr.Error(p, http.StatusForbidden, awserr.CodeInvalidClientTokenID,
+			"The security token included in the request is invalid. Lagaam only accepts this session's placeholder key.").Write(w)
+		return
+	}
+
+	// Chunk-signed and trailer uploads need aws-chunked re-signing, which comes with S3.
+	if strings.HasPrefix(r.Header.Get("X-Amz-Content-Sha256"), "STREAMING-") {
+		o.decision = "rejected"
+		awserr.Error(p, http.StatusNotImplemented, "NotImplemented",
+			"Lagaam does not support streaming (aws-chunked) payload signing yet.").Write(w)
+		return
+	}
+
+	// 2. Classify.
+	res := s.cfg.Classify(r, body, auth)
+	o.res = res
+	if res.Protocol != classify.ProtocolUnknown {
+		p = res.Protocol
+	}
+	if s.cfg.Recorder != nil {
+		if err := s.cfg.Recorder.Record(newCapture(r, body, res)); err != nil {
+			s.log.Warn("could not record request", "error", err.Error())
+		}
+	}
+
+	// 3. Decide.
+	d := s.cfg.Policy.Decide(ctx, res)
+	action := res.Service + ":" + res.Operation
+	switch d.Effect {
+	case Allow:
+		o.decision = "allow"
+	case Ask:
+		o.decision = "ask"
+		awserr.AccessDenied(p, fmt.Sprintf("Lagaam: %s needs human approval, and approval is not available in this build. %s", action, d.Reason)).Write(w)
+		return
+	default:
+		o.decision = "deny"
+		awserr.AccessDenied(p, fmt.Sprintf("Lagaam denied %s. %s", action, d.Reason)).Write(w)
+		return
+	}
+
+	// 4. Resolve the upstream from the signed scope only.
+	host, ok := s.cfg.Resolver(auth.Service, auth.Region)
+	if !ok {
+		o.decision = "deny"
+		awserr.AccessDenied(p, fmt.Sprintf("Lagaam does not support service %q in region %q yet.", auth.Service, auth.Region)).Write(w)
+		return
+	}
+
+	// 5. Re-sign with the real role credentials and forward.
+	out, payloadHash := s.outbound(ctx, r, body, host)
+	creds, err := s.cfg.Credentials.Retrieve(ctx)
+	if err != nil {
+		s.log.Error("could not retrieve role credentials", "error", err.Error())
+		awserr.Error(p, http.StatusServiceUnavailable, awserr.CodeServiceUnavailable,
+			"Lagaam could not obtain the role credentials it re-signs requests with. Check the terminal running `lagaam run`.").Write(w)
+		return
+	}
+	if err := s.cfg.Signer.Sign(ctx, out, creds, payloadHash, auth.Service, auth.Region, s.cfg.Now()); err != nil {
+		s.log.Error("could not re-sign request", "error", err.Error())
+		awserr.Error(p, http.StatusInternalServerError, awserr.CodeInternalFailure, "Lagaam could not re-sign the request.").Write(w)
+		return
+	}
+
+	resp, err := s.cfg.Transport.RoundTrip(out)
+	if err != nil {
+		if ctx.Err() != nil {
+			o.decision = "canceled"
+			return // the agent hung up; nobody is listening
+		}
+		s.log.Warn("upstream request failed", "error", err.Error())
+		awserr.Error(p, http.StatusServiceUnavailable, awserr.CodeServiceUnavailable,
+			"Lagaam could not reach the AWS endpoint for this request.").Write(w)
+		return
+	}
+	defer resp.Body.Close()
+	relay(w, resp)
+}
+
+// outbound builds the upstream request: same method, path, query and body, with the agent's
+// credentials and hop-by-hop headers removed. It returns the payload hash to sign with.
+func (s *Server) outbound(ctx context.Context, r *http.Request, body []byte, host string) (*http.Request, string) {
+	u := url.URL{Scheme: "https", Host: host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	// NewRequestWithContext only fails on a bad method or URL; the method came from a parsed
+	// request line and the URL was built above. A failure falls through to a nil-safe request.
+	out, err := http.NewRequestWithContext(ctx, r.Method, u.String(), bytes.NewReader(body))
+	if err != nil {
+		out = &http.Request{Method: r.Method, URL: &u, Host: host, Header: http.Header{}, Body: http.NoBody}
+		out = out.WithContext(ctx)
+	}
+
+	drop := connectionTokens(r.Header)
+	for k, vs := range r.Header {
+		if hopByHop[k] || dropOnForward[k] || drop[k] {
+			continue
+		}
+		out.Header[k] = append([]string(nil), vs...)
+	}
+
+	sum := sha256.Sum256(body)
+	payloadHash := hex.EncodeToString(sum[:])
+	switch orig := r.Header.Get("X-Amz-Content-Sha256"); {
+	case orig == "":
+		// DynamoDB and STS do not send it; none is added.
+	case orig == "UNSIGNED-PAYLOAD":
+		out.Header.Set("X-Amz-Content-Sha256", orig)
+		payloadHash = orig
+	default:
+		out.Header.Set("X-Amz-Content-Sha256", payloadHash)
+	}
+	return out, payloadHash
+}
+
+// hopByHop headers are meaningful for one connection only and are never forwarded.
+var hopByHop = map[string]bool{
+	"Connection": true, "Proxy-Connection": true, "Keep-Alive": true, "Proxy-Authenticate": true,
+	"Proxy-Authorization": true, "Te": true, "Trailer": true, "Transfer-Encoding": true, "Upgrade": true,
+}
+
+// dropOnForward headers are replaced or rebuilt for the upstream request.
+var dropOnForward = map[string]bool{
+	"Authorization": true, "X-Amz-Date": true, "X-Amz-Security-Token": true,
+	"X-Amz-Content-Sha256": true, "Content-Length": true, "Expect": true, "Host": true,
+}
+
+// connectionTokens returns the canonical names listed in Connection headers.
+func connectionTokens(h http.Header) map[string]bool {
+	out := map[string]bool{}
+	for _, v := range h.Values("Connection") {
+		for _, tok := range strings.Split(v, ",") {
+			if tok = strings.TrimSpace(tok); tok != "" {
+				out[http.CanonicalHeaderKey(tok)] = true
+			}
+		}
+	}
+	return out
+}
+
+// relay copies the upstream response to the agent, flushing as data arrives so streamed
+// responses are not held back.
+func relay(w *statusWriter, resp *http.Response) {
+	drop := connectionTokens(resp.Header)
+	dst := w.Header()
+	for k, vs := range resp.Header {
+		if hopByHop[k] || drop[k] {
+			continue
+		}
+		dst[k] = append([]string(nil), vs...)
+	}
+	for k := range resp.Trailer {
+		dst.Add("Trailer", k)
+	}
+	w.WriteHeader(resp.StatusCode)
+
+	rc := http.NewResponseController(w)
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return
+			}
+			_ = rc.Flush()
+		}
+		if err != nil {
+			break // io.EOF, or an upstream read error: the client sees a short body
+		}
+	}
+	for k, vs := range resp.Trailer {
+		dst[http.TrailerPrefix+k] = append([]string(nil), vs...)
+	}
+}
+
+// denyAuth maps a verification failure to the error a real AWS endpoint would give.
+func (s *Server) denyAuth(w http.ResponseWriter, p classify.Protocol, err error) {
+	switch {
+	case errors.Is(err, sigv4.ErrSignatureMismatch):
+		awserr.Error(p, http.StatusForbidden, awserr.CodeSignatureDoesNotMatch,
+			"The request signature does not match. Lagaam only accepts requests signed with this session's placeholder credentials.").Write(w)
+	case errors.Is(err, sigv4.ErrExpired):
+		awserr.Error(p, http.StatusForbidden, awserr.CodeSignatureDoesNotMatch,
+			"The request time is too far from the proxy's clock (more than 15 minutes).").Write(w)
+	default:
+		awserr.Error(p, http.StatusForbidden, awserr.CodeInvalidClientTokenID,
+			"The request is not signed with valid credentials. Run the agent through `lagaam run` so it gets the session credentials.").Write(w)
+	}
+}
+
+// guessProtocol picks an error shape before the request is classified.
+func guessProtocol(r *http.Request) classify.Protocol {
+	if r.Header.Get("X-Amz-Target") != "" {
+		return classify.ProtocolJSON
+	}
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil && mt == "application/x-www-form-urlencoded" {
+		return classify.ProtocolQuery
+	}
+	return classify.ProtocolJSON
+}
+
+// statusWriter remembers the status code for the access log and exposes the underlying
+// writer so http.ResponseController can flush.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
