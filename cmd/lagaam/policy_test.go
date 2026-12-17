@@ -122,11 +122,13 @@ func TestRunEnforcesPolicy(t *testing.T) {
 	if len(upstream.got) != 1 {
 		t.Fatalf("upstream saw %d requests after the read, want 1", len(upstream.got))
 	}
-	for name, tc := range map[string]struct{ body, want string }{
-		"protected table": {`{"TableName":"prod-users"}`, "protected"},
-		"ordinary table":  {`{"TableName":"users"}`, "needs your approval"},
-		"no table name":   {`{}`, "protected"},
+	// In order: the audit assertions below depend on the sequence of requests.
+	for _, tc := range []struct{ name, body, want string }{
+		{"protected table", `{"TableName":"prod-users"}`, "protected"},
+		{"ordinary table", `{"TableName":"users"}`, "needs your approval"},
+		{"no table name", `{}`, "protected"},
 	} {
+		name := tc.name
 		status, body := send("DynamoDB_20120810.DeleteTable", tc.body)
 		if status != 403 || !strings.Contains(body, "AccessDeniedException") || !strings.Contains(body, tc.want) {
 			t.Errorf("DeleteTable (%s) = %d %s, want a 403 AccessDeniedException mentioning %q", name, status, body, tc.want)
