@@ -148,8 +148,8 @@ func TestClassify(t *testing.T) {
 
 		// Scope handling.
 		{name: "service and region come from the scope, not the Host", method: "POST", url: "http://dynamodb.us-east-1.amazonaws.com/", ctype: json10,
-			target: "DynamoDB_20120810.ListTables",
-			auth:   sigv4.Authorization{Service: "dynamodb", Region: "eu-west-2"},
+			target:      "DynamoDB_20120810.ListTables",
+			auth:        sigv4.Authorization{Service: "dynamodb", Region: "eu-west-2"},
 			wantService: "dynamodb", wantRegion: "eu-west-2", wantOp: "ListTables", wantProto: ProtocolJSON},
 		{name: "missing scope gives unknown service and region but still finds the operation", method: "POST", url: base, ctype: json10,
 			target: "DynamoDB_20120810.ListTables", auth: sigv4.Authorization{},
