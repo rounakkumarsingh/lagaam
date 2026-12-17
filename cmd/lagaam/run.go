@@ -20,6 +20,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
+	"github.com/rounakkumarsingh/lagaam/internal/policy"
 	"github.com/rounakkumarsingh/lagaam/internal/proxy"
 )
 
@@ -47,6 +48,9 @@ func runCommand(args []string, d deps) int {
 	fs.SetOutput(d.stderr)
 	roleARN := fs.String("role-arn", "", "IAM role ARN the proxy assumes and re-signs requests as (required)")
 	region := fs.String("region", "", "AWS region for the agent (default: from your AWS configuration, else ap-south-1)")
+	principal := fs.String("as", "", "agent name Cedar policies see as the principal (default \""+policy.DefaultPrincipal+"\")")
+	var protect patternList
+	fs.Var(&protect, "protect", "resource-name pattern to protect, * is a wildcard (repeatable), e.g. --protect '*prod*'")
 	recordDir := fs.String("record", "", "write sanitized request fixtures to this directory")
 	verbose := fs.Bool("verbose", false, "log every proxied request to stderr")
 	if err := fs.Parse(args); err != nil {
@@ -104,7 +108,12 @@ func runCommand(args []string, d deps) int {
 		level = slog.LevelInfo
 	}
 	logger := slog.New(slog.NewTextHandler(d.stderr, &slog.HandlerOptions{Level: level}))
+	pol, err := newCedarPolicy(*principal, protect)
+	if err != nil {
+		return fail(d, err)
+	}
 	pcfg := proxy.Config{
+		Policy:            pol,
 		PlaceholderKeyID:  ph.KeyID,
 		PlaceholderSecret: ph.Secret,
 		Credentials:       creds,
@@ -141,6 +150,7 @@ func runCommand(args []string, d deps) int {
 
 	endpoint := "http://" + ln.Addr().String()
 	fmt.Fprintf(d.stderr, "lagaam: session %s, proxy on %s, re-signing as %s\n", sessionID, ln.Addr(), *roleARN)
+	fmt.Fprintf(d.stderr, "lagaam: default policy pack, %d protected pattern(s)\n", len(protect))
 
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.stdin, d.stdout, d.stderr
