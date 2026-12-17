@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "c5e2c8f0-f858-441b-b450-ac5c510a6ac6"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1; max=2"
+    ],
+    "User-Agent": [
+      "Boto3/1.45.2 md/Botocore#1.45.2 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.15.3 md/pyimpl#CPython m/b,E,Z,N cfg/retry-mode#standard Botocore/1.45.2"
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "unknown",
+  "protocol": "unknown",
+  "body_length": 0
+}

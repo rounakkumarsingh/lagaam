@@ -1,0 +1,32 @@
+{
+  "method": "POST",
+  "path": "/",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "1402a34f-2d11-41c3-88f8-0492ff7c2e81"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1; max=2"
+    ],
+    "Content-Length": [
+      "2"
+    ],
+    "Content-Type": [
+      "application/x-amz-json-1.0"
+    ],
+    "User-Agent": [
+      "Boto3/1.45.2 md/Botocore#1.45.2 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.15.3 md/pyimpl#CPython m/Z,E,P,N,b cfg/retry-mode#standard Botocore/1.45.2"
+    ],
+    "X-Amz-Target": [
+      "DynamoDB_20120810.ListTables"
+    ]
+  },
+  "service": "dynamodb",
+  "region": "ap-south-1",
+  "operation": "ListTables",
+  "protocol": "json",
+  "body_length": 2
+}
