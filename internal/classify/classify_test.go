@@ -164,9 +164,53 @@ func TestClassify(t *testing.T) {
 				body = []byte(tt.body)
 			}
 			got := Classify(req, body, tt.auth)
-			want := Result{Service: tt.wantService, Region: tt.wantRegion, Operation: tt.wantOp, Protocol: tt.wantProto}
+			want := Result{Service: tt.wantService, Region: tt.wantRegion, Operation: tt.wantOp, Protocol: tt.wantProto, Resource: got.Resource}
 			if got != want {
 				t.Errorf("Classify() = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestClassifyResource(t *testing.T) {
+	t.Parallel()
+	const base = "http://127.0.0.1:43111/"
+	tests := []struct {
+		name         string
+		ctype        string
+		target, body string
+		rawQuery     string
+		service      string
+		want         string
+	}{
+		{"dynamodb table", json10, "DynamoDB_20120810.DeleteTable", `{"TableName":"users"}`, "", "dynamodb", "users"},
+		{"dynamodb no table member", json10, "DynamoDB_20120810.ListTables", `{}`, "", "dynamodb", ""},
+		{"dynamodb empty body", json10, "DynamoDB_20120810.ListTables", ``, "", "dynamodb", ""},
+		{"dynamodb table is not a string", json10, "DynamoDB_20120810.DeleteTable", `{"TableName":5}`, "", "dynamodb", ""},
+		{"dynamodb malformed json", json10, "DynamoDB_20120810.DeleteTable", `{"TableName":`, "", "dynamodb", ""},
+		{"dynamodb control character", json10, "DynamoDB_20120810.DeleteTable", `{"TableName":"a\nb"}`, "", "dynamodb", ""},
+		{"dynamodb name too long", json10, "DynamoDB_20120810.DeleteTable", `{"TableName":"` + strings.Repeat("a", 1025) + `"}`, "", "dynamodb", ""},
+		{"json service with no key table", json10, "Logs_20140328.DeleteLogGroup", `{"TableName":"x"}`, "", "logs", ""},
+		{"iam user", formType, "", "Action=DeleteUser&UserName=alice&Version=2010-05-08", "", "iam", "alice"},
+		{"iam role", formType, "", "Action=GetRole&RoleName=lagaam-agent", "", "iam", "lagaam-agent"},
+		{"iam from the URL query", "", "", "", "Action=GetUser&UserName=bob", "iam", "bob"},
+		{"iam no name", formType, "", "Action=ListUsers", "", "iam", ""},
+		{"iam name repeated, same value", formType, "", "Action=GetUser&UserName=a&UserName=a", "", "iam", "a"},
+		{"iam name repeated, different values", formType, "", "Action=GetUser&UserName=a&UserName=b", "", "iam", ""},
+		{"iam two members name different things", formType, "", "Action=X&UserName=a&RoleName=b", "", "iam", ""},
+		{"iam form and URL disagree", formType, "", "Action=GetUser&UserName=a", "UserName=b", "iam", ""},
+		{"sts role arn", formType, "", "Action=AssumeRole&RoleArn=arn%3Aaws%3Aiam%3A%3A1%3Arole%2Fr&RoleSessionName=s", "", "sts", "arn:aws:iam::1:role/r"},
+		{"sts get-caller-identity", formType, "", "Action=GetCallerIdentity", "", "sts", ""},
+		{"unmodelled query service", formType, "", "Action=DeleteVolume&VolumeId=vol-1", "", "ec2", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			req := newReq(t, "POST", base, tt.ctype, tt.target)
+			req.URL.RawQuery = tt.rawQuery
+			got := Classify(req, []byte(tt.body), scope(tt.service))
+			if got.Resource != tt.want {
+				t.Errorf("Resource = %q, want %q (result %+v)", got.Resource, tt.want, got)
 			}
 		})
 	}
@@ -208,6 +252,9 @@ func FuzzClassify(f *testing.F) {
 		}
 		if got.Operation != Unknown && !opName.MatchString(got.Operation) {
 			t.Fatalf("malformed operation %q reported for target=%q query=%q body=%q", got.Operation, target, rawQuery, body)
+		}
+		if len(got.Resource) > maxResource || strings.ContainsAny(got.Resource, "\x00\n\r") {
+			t.Fatalf("bad resource %q", got.Resource)
 		}
 		if got.Operation == Unknown && got.Protocol == ProtocolQuery {
 			t.Fatalf("unknown operation must not claim the query protocol: %+v", got)

@@ -1,6 +1,7 @@
 package classify
 
 import (
+	"encoding/json"
 	"mime"
 	"net/http"
 	"net/url"
@@ -46,6 +47,10 @@ type Result struct {
 	Region    string // region from the credential scope
 	Operation string // e.g. "ListTables", or Unknown
 	Protocol  Protocol
+	// Resource is the name the request targets (a table name, an IAM user or role name, a role
+	// ARN), or "" when the request names none, names several, or is not understood. Cedar
+	// treats "" as an unknown resource, which fails closed.
+	Resource string
 }
 
 // Classify identifies the service, region and operation of a request whose SigV4
@@ -78,7 +83,99 @@ func Classify(req *http.Request, body []byte, auth sigv4.Authorization) Result {
 		res.Protocol = ProtocolQuery
 		res.Operation = action
 	}
+	res.Resource = resourceName(req, body, res)
 	return res
+}
+
+// maxResource caps a resource name; real names are far shorter (DynamoDB tables: 255).
+const maxResource = 1024
+
+// jsonResourceKey and queryResourceKeys say which request member names the resource, per
+// service. They are hand-written for the services Lagaam forwards today; the generated
+// models replace them (DESIGN step 4).
+var (
+	jsonResourceKey   = map[string]string{"dynamodb": "TableName"}
+	queryResourceKeys = map[string][]string{
+		"iam": {"UserName", "RoleName", "GroupName", "PolicyArn", "InstanceProfileName"},
+		"sts": {"RoleArn"},
+	}
+)
+
+// resourceName returns the resource a classified request targets, or "".
+func resourceName(req *http.Request, body []byte, res Result) string {
+	var name string
+	switch res.Protocol {
+	case ProtocolJSON:
+		key, ok := jsonResourceKey[res.Service]
+		if !ok || len(body) == 0 {
+			return ""
+		}
+		var m map[string]json.RawMessage
+		if json.Unmarshal(body, &m) != nil {
+			return ""
+		}
+		if json.Unmarshal(m[key], &name) != nil {
+			return ""
+		}
+	case ProtocolQuery:
+		keys := queryResourceKeys[res.Service]
+		for _, key := range keys {
+			v, found, ok := queryParam(req, body, key)
+			if !ok {
+				return "" // present but repeated with different values: ambiguous
+			}
+			if found {
+				if name != "" && name != v {
+					return "" // two different members name a resource: ambiguous
+				}
+				name = v
+			}
+		}
+	}
+	if !validResource(name) {
+		return ""
+	}
+	return name
+}
+
+// queryParam returns the value of a Query parameter from the URL query and a form body.
+// ok is false if it appears with more than one distinct value or the input is undecodable.
+func queryParam(req *http.Request, body []byte, key string) (value string, found, ok bool) {
+	var values []string
+	sources := []string{req.URL.RawQuery}
+	if len(body) > 0 && isForm(req.Header.Get("Content-Type")) {
+		sources = append(sources, string(body))
+	}
+	for _, raw := range sources {
+		q, err := url.ParseQuery(raw)
+		if err != nil {
+			return "", false, false
+		}
+		values = append(values, q[key]...)
+	}
+	if len(values) == 0 {
+		return "", false, true
+	}
+	for _, v := range values[1:] {
+		if v != values[0] {
+			return "", false, false
+		}
+	}
+	return values[0], true, true
+}
+
+// validResource refuses empty, oversized or control-character names so they cannot corrupt
+// logs or the audit file.
+func validResource(s string) bool {
+	if s == "" || len(s) > maxResource {
+		return false
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 func orUnknown(s string) string {
