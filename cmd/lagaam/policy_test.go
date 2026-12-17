@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 
+	"github.com/rounakkumarsingh/lagaam/internal/audit"
 	"github.com/rounakkumarsingh/lagaam/internal/classify"
 	"github.com/rounakkumarsingh/lagaam/internal/proxy"
 )
@@ -75,10 +78,11 @@ func TestRunEnforcesPolicy(t *testing.T) {
 	stdoutR, stdoutW := io.Pipe()
 	stdinR, stdinW := io.Pipe()
 	upstream := fakeAWS{got: make(chan *http.Request, 8)}
+	auditFile := filepath.Join(t.TempDir(), "audit.jsonl")
 	code := make(chan int, 1)
 	go func() {
 		defer stdoutW.Close()
-		code <- runCommand([]string{"--role-arn", roleARN, "--protect", "*prod*", "--", "sh", "-c", `env; echo READY; read x; true`},
+		code <- runCommand([]string{"--role-arn", roleARN, "--protect", "*prod*", "--audit-log", auditFile, "--as", "claude-code", "--", "sh", "-c", `env; echo READY; read x; true`},
 			deps{stdin: stdinR, stdout: stdoutW, stderr: io.Discard, environ: baseEnv(), loadCreds: fakeLoader, transport: upstream})
 	}()
 	var envLines strings.Builder
@@ -140,6 +144,60 @@ func TestRunEnforcesPolicy(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("run did not return")
+	}
+
+	// Every request, allowed or not, is in one verifiable chain.
+	f, err := os.Open(auditFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var entries []audit.Entry
+	sc2 := bufio.NewScanner(f)
+	for sc2.Scan() {
+		e, err := audit.Decode(sc2.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, e)
+	}
+	wantDecisions := []string{"allow", "deny", "ask", "deny"}
+	if len(entries) != len(wantDecisions) {
+		t.Fatalf("%d audit entries, want %d", len(entries), len(wantDecisions))
+	}
+	for i, e := range entries {
+		if e.Decision != wantDecisions[i] || e.Agent != "claude-code" || e.Session == "" {
+			t.Errorf("entry %d = %+v, want decision %s from agent claude-code", i, e, wantDecisions[i])
+		}
+		if e.Decision != "allow" && (e.Forwarded || len(e.PolicyIDs) == 0) {
+			t.Errorf("entry %d = %+v, want not forwarded and with deciding policy ids", i, e)
+		}
+	}
+	if entries[1].Resource != "prod-users" || entries[1].Action != "dynamodb:DeleteTable" {
+		t.Errorf("entry 1 = %+v, want DeleteTable on prod-users", entries[1])
+	}
+	f.Seek(0, io.SeekStart)
+	if rep, err := audit.Verify(f); err != nil || rep.Entries != 4 {
+		t.Errorf("Verify = %+v, %v", rep, err)
+	}
+}
+
+// A run that cannot write its audit log must not start the agent at all.
+func TestRunRefusesWithoutAuditLog(t *testing.T) {
+	t.Parallel()
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	ran := filepath.Join(t.TempDir(), "child-ran")
+	got := runCommand([]string{"--role-arn", roleARN, "--audit-log", filepath.Join(blocker, "sub", "audit.jsonl"), "--", "touch", ran},
+		deps{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &stderr, environ: baseEnv(), loadCreds: fakeLoader})
+	if got != 1 || !strings.Contains(stderr.String(), "audit log") {
+		t.Errorf("exit = %d, stderr = %q, want 1 mentioning the audit log", got, stderr.String())
+	}
+	if _, err := os.Stat(ran); !os.IsNotExist(err) {
+		t.Error("the child ran although the audit log was unusable")
 	}
 }
 

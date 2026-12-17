@@ -20,11 +20,11 @@ func (c cedarPolicy) Decide(ctx context.Context, r classify.Result) proxy.Decisi
 	d := c.engine.Decide(ctx, r)
 	switch d.Effect {
 	case policy.Allow:
-		return proxy.Decision{Effect: proxy.Allow, Reason: d.Reason}
+		return proxy.Decision{Effect: proxy.Allow, Reason: d.Reason, PolicyIDs: d.PolicyIDs}
 	case policy.Ask:
-		return proxy.Decision{Effect: proxy.Ask, Reason: d.Reason}
+		return proxy.Decision{Effect: proxy.Ask, Reason: d.Reason, PolicyIDs: d.PolicyIDs}
 	default:
-		return proxy.Decision{Effect: proxy.Deny, Reason: d.Reason}
+		return proxy.Decision{Effect: proxy.Deny, Reason: d.Reason, PolicyIDs: d.PolicyIDs}
 	}
 }
 

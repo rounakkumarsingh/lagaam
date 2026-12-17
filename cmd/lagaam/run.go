@@ -20,6 +20,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
+	"github.com/rounakkumarsingh/lagaam/internal/audit"
 	"github.com/rounakkumarsingh/lagaam/internal/policy"
 	"github.com/rounakkumarsingh/lagaam/internal/proxy"
 )
@@ -33,12 +34,15 @@ type deps struct {
 	stdin          io.Reader
 	stdout, stderr io.Writer
 	environ        []string
+	auditPath      string // "" disables the audit log (tests); realDeps sets the standard path
 	loadCreds      credentialLoader
 	transport      http.RoundTripper // nil: the real AWS transport; tests inject a fake
 }
 
 func realDeps(stdin io.Reader, stdout, stderr io.Writer) deps {
-	return deps{stdin: stdin, stdout: stdout, stderr: stderr, environ: os.Environ(), loadCreds: loadAWSCredentials}
+	d := deps{stdin: stdin, stdout: stdout, stderr: stderr, environ: os.Environ(), loadCreds: loadAWSCredentials}
+	d.auditPath, _ = audit.DefaultPath() // an unresolvable home is reported when run starts
+	return d
 }
 
 // runCommand implements `lagaam run`. It returns the exit code instead of calling os.Exit so
@@ -51,6 +55,7 @@ func runCommand(args []string, d deps) int {
 	principal := fs.String("as", "", "agent name Cedar policies see as the principal (default \""+policy.DefaultPrincipal+"\")")
 	var protect patternList
 	fs.Var(&protect, "protect", "resource-name pattern to protect, * is a wildcard (repeatable), e.g. --protect '*prod*'")
+	auditLog := fs.String("audit-log", d.auditPath, "audit log file (default: $XDG_STATE_HOME/lagaam/audit.jsonl)")
 	recordDir := fs.String("record", "", "write sanitized request fixtures to this directory")
 	verbose := fs.Bool("verbose", false, "log every proxied request to stderr")
 	if err := fs.Parse(args); err != nil {
@@ -114,11 +119,21 @@ func runCommand(args []string, d deps) int {
 	}
 	pcfg := proxy.Config{
 		Policy:            pol,
+		Session:           sessionID,
+		Agent:             agentName(*principal),
 		PlaceholderKeyID:  ph.KeyID,
 		PlaceholderSecret: ph.Secret,
 		Credentials:       creds,
 		Transport:         d.transport,
 		Logger:            logger,
+	}
+	if *auditLog != "" {
+		lg, err := audit.Open(*auditLog)
+		if err != nil {
+			return fail(d, fmt.Errorf("cannot start without a writable audit log: %w", err))
+		}
+		pcfg.Audit = lg
+		fmt.Fprintf(d.stderr, "lagaam: audit log %s\n", lg.Path())
 	}
 	if *recordDir != "" {
 		rec, err := proxy.NewFileRecorder(*recordDir)
@@ -207,6 +222,13 @@ func exitCode(cmd *exec.Cmd) int {
 		return code
 	}
 	return 1
+}
+
+func agentName(principal string) string {
+	if principal == "" {
+		return policy.DefaultPrincipal
+	}
+	return principal
 }
 
 func fail(d deps, err error) int {

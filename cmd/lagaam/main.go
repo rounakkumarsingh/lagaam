@@ -1,10 +1,13 @@
-// Command lagaam is the Lagaam CLI: run, and later init, doctor, log, verify-log, explain.
+// Command lagaam is the Lagaam CLI: run, log, verify-log, and later init, doctor, explain.
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 )
 
 func main() {
@@ -19,6 +22,12 @@ func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "run":
 		return runCommand(args[1:], realDeps(stdin, stdout, stderr))
+	case "log":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return logCommand(ctx, args[1:], stdout, stderr, pollInterval)
+	case "verify-log":
+		return verifyLogCommand(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		usage(stdout)
 		return 0
@@ -33,7 +42,10 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
   lagaam run --role-arn ARN [--region REGION] [--as NAME] [--protect PATTERN]... [--record DIR] [--verbose] -- command [args...]
 
-Runs command with placeholder AWS credentials; every AWS call it makes goes through a
+  lagaam log [--file PATH] [-n N] [-f] [--json]
+  lagaam verify-log [--file PATH]
+
+run: runs command with placeholder AWS credentials; every AWS call it makes goes through a
 local proxy that re-signs it with the role's credentials. The agent's region is --region,
 else your AWS configuration, else ap-south-1.
 
