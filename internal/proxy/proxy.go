@@ -221,7 +221,11 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 		o.decision = "allow"
 	case Ask:
 		o.decision = "ask"
-		awserr.AccessDenied(p, fmt.Sprintf("Lagaam: %s needs human approval, and approval is not available in this build. %s", action, d.Reason)).Write(w)
+		why := ""
+		if r := strings.TrimRight(d.Reason, ". "); r != "" {
+			why = " (" + r + ")"
+		}
+		awserr.AccessDenied(p, fmt.Sprintf("Lagaam: %s needs human approval%s, and approval is not available in this build.", action, why)).Write(w)
 		return
 	default:
 		o.decision = "deny"

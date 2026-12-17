@@ -410,6 +410,14 @@ func TestRejections(t *testing.T) {
 				sp.target = "DynamoDB_20120810.DeleteTable"
 				return h.signed(t, sp)
 			}},
+		{name: "policy asks with a reason", status: 403, wantCode: "AccessDeniedException",
+			wantMsg: "needs human approval (deleting needs your approval), and approval is not available",
+			mutate: func(c *Config) {
+				c.Policy = policyFunc(func(classify.Result) Decision {
+					return Decision{Effect: Ask, Reason: "deleting needs your approval."}
+				})
+			},
+			build: func(t *testing.T, h *harness) *http.Request { return h.signed(t, listTables) }},
 		{name: "policy asks, approval unavailable", status: 403, wantCode: "AccessDeniedException", wantMsg: "needs human approval",
 			mutate: func(c *Config) {
 				c.Policy = policyFunc(func(classify.Result) Decision { return Decision{Effect: Ask} })
