@@ -27,6 +27,9 @@ import (
 // DefaultMaxBodyBytes caps buffered JSON and Query request bodies at 1 MB.
 const DefaultMaxBodyBytes = 1 << 20
 
+// DefaultShutdownTimeout is how long in-flight requests get to finish after shutdown starts.
+const DefaultShutdownTimeout = 10 * time.Second
+
 // Verifier checks the placeholder signature on an incoming request.
 type Verifier func(req *http.Request, body []byte) (sigv4.Authorization, error)
 
@@ -52,8 +55,9 @@ type Config struct {
 	Recorder  Recorder          // optional: sanitized request capture
 	Logger    *slog.Logger      // default: slog.Default()
 
-	MaxBodyBytes int64            // default: DefaultMaxBodyBytes
-	Now          func() time.Time // default: time.Now
+	MaxBodyBytes    int64            // default: DefaultMaxBodyBytes
+	ShutdownTimeout time.Duration    // default: DefaultShutdownTimeout
+	Now             func() time.Time // default: time.Now
 }
 
 // Server is the local AWS proxy. It implements http.Handler.
@@ -96,6 +100,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.MaxBodyBytes <= 0 {
 		cfg.MaxBodyBytes = DefaultMaxBodyBytes
+	}
+	if cfg.ShutdownTimeout <= 0 {
+		cfg.ShutdownTimeout = DefaultShutdownTimeout
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
