@@ -19,8 +19,9 @@ const (
 
 // Decision is a policy answer with a reason the agent can read.
 type Decision struct {
-	Effect Effect
-	Reason string
+	Effect    Effect
+	Reason    string
+	PolicyIDs []string // the policies that decided, for the audit log
 }
 
 // Policy decides whether a classified request may go upstream.

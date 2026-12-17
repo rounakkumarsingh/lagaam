@@ -15,10 +15,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 
+	"github.com/rounakkumarsingh/lagaam/internal/audit"
 	"github.com/rounakkumarsingh/lagaam/internal/awserr"
 	"github.com/rounakkumarsingh/lagaam/internal/classify"
 	"github.com/rounakkumarsingh/lagaam/internal/sigv4"
@@ -32,6 +34,11 @@ const DefaultShutdownTimeout = 10 * time.Second
 
 // Verifier checks the placeholder signature on an incoming request.
 type Verifier func(req *http.Request, body []byte) (sigv4.Authorization, error)
+
+// Auditor records one entry per request. *audit.Log implements it.
+type Auditor interface {
+	Append(audit.Entry) error
+}
 
 // Classifier identifies the service, region and operation of a verified request.
 type Classifier func(req *http.Request, body []byte, auth sigv4.Authorization) classify.Result
@@ -53,6 +60,9 @@ type Config struct {
 	Signer    Signer            // default: AWS SDK v4 signer
 	Transport http.RoundTripper // default: NewTransport()
 	Recorder  Recorder          // optional: sanitized request capture
+	Audit     Auditor           // optional: if set, every request is logged, and once a write fails every later request is refused
+	Session   string            // session id for audit entries
+	Agent     string            // agent (Cedar principal) name for audit entries
 	Logger    *slog.Logger      // default: slog.Default()
 
 	MaxBodyBytes    int64            // default: DefaultMaxBodyBytes
@@ -62,8 +72,9 @@ type Config struct {
 
 // Server is the local AWS proxy. It implements http.Handler.
 type Server struct {
-	cfg Config
-	log *slog.Logger
+	cfg         Config
+	log         *slog.Logger
+	auditBroken atomic.Bool // set by the first failed audit write; fail closed from then on
 }
 
 // New validates cfg, fills in defaults and returns a Server.
@@ -128,8 +139,10 @@ func NewTransport() *http.Transport {
 
 // outcome is what a request did, for the access log.
 type outcome struct {
-	res      classify.Result
-	decision string
+	res       classify.Result
+	decision  string
+	policyIDs []string
+	forwarded bool // the request was sent to AWS
 }
 
 // ServeHTTP verifies, classifies, authorises, re-signs and forwards one request.
@@ -137,6 +150,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	sw := &statusWriter{ResponseWriter: w}
 	o := outcome{res: classify.Result{Service: classify.Unknown, Region: classify.Unknown, Operation: classify.Unknown}, decision: "-"}
+
+	if s.cfg.Audit != nil && s.auditBroken.Load() {
+		// The audit log cannot be written, so nothing more may pass unrecorded.
+		awserr.Error(guessProtocol(r), http.StatusServiceUnavailable, awserr.CodeServiceUnavailable,
+			"Lagaam cannot write its audit log, so it refuses all requests. Check the terminal running `lagaam run`.").Write(sw)
+		s.log.Warn("request refused: audit log unwritable", "method", r.Method)
+		return
+	}
 
 	defer func() {
 		if rec := recover(); rec != nil {
@@ -155,6 +176,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"status", sw.status,
 			"duration_ms", time.Since(start).Milliseconds(),
 		)
+		s.audit(start, &o, sw.status)
 	}()
 
 	s.handle(sw, r, &o)
@@ -215,6 +237,7 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 
 	// 3. Decide.
 	d := s.cfg.Policy.Decide(ctx, res)
+	o.policyIDs = d.PolicyIDs
 	action := res.Service + ":" + res.Operation
 	switch d.Effect {
 	case Allow:
@@ -256,6 +279,7 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 		return
 	}
 
+	o.forwarded = true
 	resp, err := s.cfg.Transport.RoundTrip(out)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -269,6 +293,31 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 	}
 	defer resp.Body.Close()
 	relay(w, resp)
+}
+
+// audit appends the entry for a finished request. A failed write is loud, and it makes the
+// server refuse everything after it: the call that was just served is already done.
+func (s *Server) audit(start time.Time, o *outcome, status int) {
+	if s.cfg.Audit == nil {
+		return
+	}
+	err := s.cfg.Audit.Append(audit.Entry{
+		Time:      start,
+		Session:   s.cfg.Session,
+		Agent:     s.cfg.Agent,
+		Action:    o.res.Service + ":" + o.res.Operation,
+		Region:    o.res.Region,
+		Resource:  o.res.Resource,
+		Decision:  o.decision,
+		PolicyIDs: o.policyIDs,
+		Forwarded: o.forwarded,
+		Status:    status,
+		LatencyMS: time.Since(start).Milliseconds(),
+	})
+	if err != nil {
+		s.auditBroken.Store(true)
+		s.log.Error("audit log write failed; refusing all further requests", "error", err.Error())
+	}
 }
 
 // outbound builds the upstream request: same method, path, query and body, with the agent's
