@@ -53,6 +53,9 @@ func TestNewCaptureSanitizes(t *testing.T) {
 		if c.Header["X-Amz-Content-Sha256"][0] != "<sha256>" {
 			t.Errorf("hex content hash not masked: %v", c.Header["X-Amz-Content-Sha256"])
 		}
+		if c.Resource != "" {
+			t.Errorf("Resource = %q, want empty when the classifier found none", c.Resource)
+		}
 		if c.Path != "/path" || c.Query != "x=1" {
 			t.Errorf("path/query = %q %q", c.Path, c.Query)
 		}
@@ -76,6 +79,15 @@ func TestNewCaptureSanitizes(t *testing.T) {
 			t.Errorf("capture = %+v", c)
 		}
 	})
+}
+
+func TestNewCaptureRecordsResource(t *testing.T) {
+	t.Parallel()
+	r, _ := http.NewRequest("GET", "http://127.0.0.1:1/bucket?list-type=2", nil)
+	res := classify.Result{Service: "s3", Region: "ap-south-1", Operation: "ListObjectsV2", Resource: "bucket", Protocol: classify.ProtocolRESTXML}
+	if c := newCapture(r, nil, res); c.Resource != "bucket" || !strings.Contains(mustJSON(t, c), `"resource":"bucket"`) {
+		t.Errorf("capture = %+v", c)
+	}
 }
 
 func TestFileRecorder(t *testing.T) {

@@ -18,6 +18,7 @@ type Capture struct {
 	Service    string              `json:"service"`
 	Region     string              `json:"region"`
 	Operation  string              `json:"operation"`
+	Resource   string              `json:"resource,omitempty"`
 	Protocol   string              `json:"protocol"`
 	BodyLength int                 `json:"body_length"`
 	// Action and Version are recorded for the Query protocol only; every other parameter,
@@ -49,6 +50,7 @@ func newCapture(r *http.Request, body []byte, res classify.Result) Capture {
 		Service:    res.Service,
 		Region:     res.Region,
 		Operation:  res.Operation,
+		Resource:   res.Resource,
 		Protocol:   res.Protocol.String(),
 		BodyLength: len(body),
 	}
