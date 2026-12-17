@@ -1,0 +1,228 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
+
+	"github.com/rounakkumarsingh/lagaam/internal/proxy"
+)
+
+// credentialLoader returns the provider the proxy re-signs with and the region the agent will
+// use. It runs in the parent, before the agent's environment is built.
+type credentialLoader func(ctx context.Context, roleARN, region, sessionName string) (aws.CredentialsProvider, string, error)
+
+// deps are the things `run` needs from the outside world, replaceable in tests.
+type deps struct {
+	stdin          io.Reader
+	stdout, stderr io.Writer
+	environ        []string
+	loadCreds      credentialLoader
+	transport      http.RoundTripper // nil: the real AWS transport; tests inject a fake
+}
+
+func realDeps(stdin io.Reader, stdout, stderr io.Writer) deps {
+	return deps{stdin: stdin, stdout: stdout, stderr: stderr, environ: os.Environ(), loadCreds: loadAWSCredentials}
+}
+
+// runCommand implements `lagaam run`. It returns the exit code instead of calling os.Exit so
+// deferred cleanup (proxy shutdown, temp directory removal) always runs.
+func runCommand(args []string, d deps) int {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	fs.SetOutput(d.stderr)
+	roleARN := fs.String("role-arn", "", "IAM role ARN the proxy assumes and re-signs requests as (required)")
+	region := fs.String("region", "", "AWS region for the agent (default: from your AWS configuration)")
+	recordDir := fs.String("record", "", "write sanitized request fixtures to this directory")
+	verbose := fs.Bool("verbose", false, "log every proxied request to stderr")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	command := fs.Args()
+	if *roleARN == "" || len(command) == 0 {
+		fmt.Fprintln(d.stderr, "lagaam run: --role-arn and a command after `--` are required")
+		usage(d.stderr)
+		return 2
+	}
+	for _, kv := range d.environ {
+		if strings.HasPrefix(kv, "LAGAAM_SESSION=") {
+			fmt.Fprintln(d.stderr, "lagaam run: already running inside a lagaam session; nesting is not supported")
+			return 1
+		}
+	}
+
+	sessionID, err := newSessionID()
+	if err != nil {
+		return fail(d, err)
+	}
+	ph, err := newPlaceholder()
+	if err != nil {
+		return fail(d, err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Real credentials: loaded in the parent, retrieved now so a bad role fails before the
+	// agent starts. They never enter the agent's environment.
+	loadCtx, loadCancel := context.WithTimeout(ctx, 30*time.Second)
+	creds, resolvedRegion, err := d.loadCreds(loadCtx, *roleARN, *region, "lagaam-"+sessionID)
+	loadCancel()
+	if err != nil {
+		return fail(d, fmt.Errorf("could not assume %s: %w", *roleARN, err))
+	}
+
+	dir, err := os.MkdirTemp("", "lagaam-")
+	if err != nil {
+		return fail(d, fmt.Errorf("create temp directory: %w", err))
+	}
+	defer os.RemoveAll(dir)
+	configPath, credsPath, err := writeAWSFiles(dir, resolvedRegion)
+	if err != nil {
+		return fail(d, err)
+	}
+
+	level := slog.LevelWarn
+	if *verbose {
+		level = slog.LevelInfo
+	}
+	logger := slog.New(slog.NewTextHandler(d.stderr, &slog.HandlerOptions{Level: level}))
+	pcfg := proxy.Config{
+		PlaceholderKeyID:  ph.KeyID,
+		PlaceholderSecret: ph.Secret,
+		Credentials:       creds,
+		Transport:         d.transport,
+		Logger:            logger,
+	}
+	if *recordDir != "" {
+		rec, err := proxy.NewFileRecorder(*recordDir)
+		if err != nil {
+			return fail(d, err)
+		}
+		pcfg.Recorder = rec
+	}
+	srv, err := proxy.New(pcfg)
+	if err != nil {
+		return fail(d, err)
+	}
+	ln, err := proxy.Listen()
+	if err != nil {
+		return fail(d, err)
+	}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ctx, ln) }()
+	defer func() {
+		cancel()
+		select {
+		case err := <-served:
+			if err != nil {
+				fmt.Fprintf(d.stderr, "lagaam: proxy shutdown: %v\n", err)
+			}
+		case <-time.After(proxy.DefaultShutdownTimeout + 2*time.Second):
+		}
+	}()
+
+	endpoint := "http://" + ln.Addr().String()
+	fmt.Fprintf(d.stderr, "lagaam: session %s, proxy on %s, re-signing as %s\n", sessionID, ln.Addr(), *roleARN)
+
+	cmd := exec.Command(command[0], command[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.stdin, d.stdout, d.stderr
+	cmd.Env = buildEnv(d.environ, envParams{
+		KeyID: ph.KeyID, Secret: ph.Secret, Endpoint: endpoint,
+		ConfigFile: configPath, CredsFile: credsPath, Region: resolvedRegion, SessionID: sessionID,
+	})
+
+	// Register before starting the child so no signal falls in the gap.
+	sigs := make(chan os.Signal, 4)
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sigs)
+
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(d.stderr, "lagaam: cannot start %q: %v\n", command[0], err)
+		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+			return 127
+		}
+		return 126
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go forwardSignals(sigs, cmd.Process, done)
+
+	_ = cmd.Wait() // the exit status is read from cmd.ProcessState
+	return exitCode(cmd)
+}
+
+// forwardSignals relays SIGTERM and SIGHUP to the child. SIGINT is swallowed: Ctrl-C reaches
+// the child directly through the terminal's process group, so forwarding it would deliver it
+// twice, while this process must survive to clean up.
+func forwardSignals(sigs <-chan os.Signal, p *os.Process, done <-chan struct{}) {
+	for {
+		select {
+		case s := <-sigs:
+			if s == syscall.SIGTERM || s == syscall.SIGHUP {
+				_ = p.Signal(s)
+			}
+		case <-done:
+			return
+		}
+	}
+}
+
+// exitCode maps how the child ended to this process's exit code: its own code, or 128+signal.
+func exitCode(cmd *exec.Cmd) int {
+	if cmd.ProcessState == nil {
+		return 1
+	}
+	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+	if code := cmd.ProcessState.ExitCode(); code >= 0 {
+		return code
+	}
+	return 1
+}
+
+func fail(d deps, err error) int {
+	fmt.Fprintf(d.stderr, "lagaam: %v\n", err)
+	return 1
+}
+
+// loadAWSCredentials resolves the region and an assume-role provider from the caller's
+// normal AWS configuration (environment, shared files, SSO), then fetches the first set of
+// credentials. The returned provider caches and refreshes them.
+func loadAWSCredentials(ctx context.Context, roleARN, region, sessionName string) (aws.CredentialsProvider, string, error) {
+	var opts []func(*config.LoadOptions) error
+	if region != "" {
+		opts = append(opts, config.WithRegion(region))
+	}
+	cfg, err := config.LoadDefaultConfig(ctx, opts...)
+	if err != nil {
+		return nil, "", fmt.Errorf("load AWS configuration: %w", err)
+	}
+	if cfg.Region == "" {
+		return nil, "", errors.New("no AWS region: pass --region or set AWS_REGION")
+	}
+	provider := aws.NewCredentialsCache(stscreds.NewAssumeRoleProvider(sts.NewFromConfig(cfg), roleARN,
+		func(o *stscreds.AssumeRoleOptions) { o.RoleSessionName = sessionName }))
+	if _, err := provider.Retrieve(ctx); err != nil {
+		return nil, "", err
+	}
+	return provider, cfg.Region, nil
+}

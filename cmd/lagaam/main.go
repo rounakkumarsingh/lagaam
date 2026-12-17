@@ -1,4 +1,39 @@
-// Command lagaam is the Lagaam CLI: init, run, doctor, log, verify-log, explain.
+// Command lagaam is the Lagaam CLI: run, and later init, doctor, log, verify-log, explain.
 package main
 
-func main() {}
+import (
+	"fmt"
+	"io"
+	"os"
+)
+
+func main() {
+	os.Exit(realMain(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		usage(stderr)
+		return 2
+	}
+	switch args[0] {
+	case "run":
+		return runCommand(args[1:], realDeps(stdin, stdout, stderr))
+	case "help", "-h", "--help":
+		usage(stdout)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "lagaam: unknown command %q\n\n", args[0])
+		usage(stderr)
+		return 2
+	}
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, `Usage:
+  lagaam run --role-arn ARN [--region REGION] [--record DIR] [--verbose] -- command [args...]
+
+Runs command with placeholder AWS credentials; every AWS call it makes goes through a
+local proxy that re-signs it with the role's credentials.
+`)
+}
