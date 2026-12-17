@@ -381,6 +381,11 @@ func (s *Server) denyAuth(w http.ResponseWriter, p classify.Protocol, err error)
 
 // guessProtocol picks an error shape before the request is classified.
 func guessProtocol(r *http.Request) classify.Protocol {
+	// S3 clients expect an XML <Error>, whatever the request looks like. The credential scope
+	// names the service; a header that does not parse just falls through to the checks below.
+	if a, err := sigv4.ParseAuthorization(r.Header.Get("Authorization")); err == nil && a.Service == "s3" {
+		return classify.ProtocolRESTXML
+	}
 	if r.Header.Get("X-Amz-Target") != "" {
 		return classify.ProtocolJSON
 	}

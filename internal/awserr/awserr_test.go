@@ -36,6 +36,8 @@ func TestBuildGolden(t *testing.T) {
 			`{"__type":"InternalFailureException","message":"oops"}`, "application/x-amz-json-1.0", "InternalFailureException"},
 		{"json code already an exception", classify.ProtocolJSON, 400, "ValidationException", "x",
 			`{"__type":"ValidationException","message":"x"}`, "application/x-amz-json-1.0", "ValidationException"},
+		{"s3 rest-xml error", classify.ProtocolRESTXML, 403, CodeAccessDenied, "denied <x>",
+			`<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>denied &lt;x&gt;</Message><RequestId>` + rid + `</RequestId></Error>`, "application/xml", ""},
 		{"unknown protocol falls back to json", classify.ProtocolUnknown, 403, CodeAccessDenied, "denied",
 			`{"__type":"AccessDeniedException","message":"denied"}`, "application/x-amz-json-1.0", "AccessDeniedException"},
 		{"query access denied", classify.ProtocolQuery, 403, CodeAccessDenied, "denied by policy",

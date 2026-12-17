@@ -48,7 +48,7 @@ func AccessDenied(p classify.Protocol, reason string) Response {
 }
 
 // Error builds an error response in the shape clients of protocol p expect. An unknown
-// protocol falls back to the JSON shape. Only the Query shape for non-EC2 services is
+// protocol falls back to the JSON shape. ProtocolRESTXML produces the S3 <Error> shape. Only the Query shape for non-EC2 services is
 // produced: EC2 uses a different XML envelope (<Response><Errors>), which comes with its
 // service on Day 2.
 func Error(p classify.Protocol, status int, code, message string) Response {
@@ -62,6 +62,10 @@ func build(p classify.Protocol, status int, code, message, requestID string) Res
 
 	var body []byte
 	switch p {
+	case classify.ProtocolRESTXML:
+		body = s3Body(code, message, requestID)
+		h.Set("Content-Type", "application/xml")
+		h.Set("X-Amz-Request-Id", requestID)
 	case classify.ProtocolQuery:
 		errType := "Sender"
 		if status >= 500 {
@@ -121,6 +125,19 @@ func queryBody(errType, code, message, requestID string) []byte {
 	b.WriteString("</Message></Error><RequestId>")
 	b.WriteString(xmlEscape(requestID))
 	b.WriteString("</RequestId></ErrorResponse>")
+	return []byte(b.String())
+}
+
+// s3Body is the REST-XML error S3 sends: a bare <Error>, not the Query <ErrorResponse> wrapper.
+func s3Body(code, message, requestID string) []byte {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><Error><Code>`)
+	b.WriteString(xmlEscape(code))
+	b.WriteString("</Code><Message>")
+	b.WriteString(xmlEscape(message))
+	b.WriteString("</Message><RequestId>")
+	b.WriteString(xmlEscape(requestID))
+	b.WriteString("</RequestId></Error>")
 	return []byte(b.String())
 }
 

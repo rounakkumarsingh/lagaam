@@ -21,6 +21,9 @@ const (
 	ProtocolUnknown Protocol = iota
 	ProtocolJSON             // operation in the X-Amz-Target header
 	ProtocolQuery            // operation in the Action parameter
+	// ProtocolRESTXML is never returned by Classify yet. The proxy uses it to pick the S3 error
+	// shape for requests whose credential scope says s3.
+	ProtocolRESTXML
 )
 
 // String returns a short name for logs and errors.
@@ -30,6 +33,8 @@ func (p Protocol) String() string {
 		return "json"
 	case ProtocolQuery:
 		return "query"
+	case ProtocolRESTXML:
+		return "rest-xml"
 	default:
 		return Unknown
 	}

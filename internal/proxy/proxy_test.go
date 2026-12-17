@@ -385,9 +385,9 @@ func TestRejections(t *testing.T) {
 				sp.body = strings.Repeat("x", 101)
 				return h.signed(t, sp)
 			}},
-		{name: "service not supported yet", status: 403, wantCode: "AccessDeniedException", wantMsg: `"s3"`,
+		{name: "service not supported yet", status: 403, wantCode: "AccessDeniedException", wantMsg: `"ec2"`,
 			build: func(t *testing.T, h *harness) *http.Request {
-				return h.signed(t, reqSpec{method: "GET", path: "/bucket", service: "s3"})
+				return h.signed(t, reqSpec{method: "GET", path: "/", service: "ec2"})
 			}},
 		{name: "region that is not a region", status: 403, wantCode: "AccessDeniedException", wantMsg: "not support",
 			build: func(t *testing.T, h *harness) *http.Request {
@@ -579,5 +579,33 @@ func TestResponseIsStreamed(t *testing.T) {
 	rest, _ := io.ReadAll(resp.Body)
 	if string(rest) != "second" {
 		t.Errorf("rest = %q", rest)
+	}
+}
+
+// S3 clients parse an XML <Error>; a JSON denial would reach the agent as an opaque 403.
+func TestS3DenialIsXML(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	resp, body := do(t, h.signed(t, reqSpec{method: "GET", path: "/bucket", service: "s3"}))
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403\n%s", resp.StatusCode, body)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/xml" {
+		t.Errorf("Content-Type = %q, want application/xml", ct)
+	}
+	var e struct {
+		Code, Message, RequestId string
+	}
+	if err := xml.Unmarshal([]byte(body), &e); err != nil {
+		t.Fatalf("body is not an S3 <Error>: %v\n%s", err, body)
+	}
+	if e.Code != "AccessDenied" || !strings.Contains(e.Message, `"s3"`) || e.RequestId == "" {
+		t.Errorf("unexpected error %+v", e)
+	}
+	if resp.Header.Get("X-Amz-Request-Id") == "" {
+		t.Error("no x-amz-request-id header")
+	}
+	if h.up.count() > 0 {
+		t.Errorf("upstream was called %d time(s)", h.up.count())
 	}
 }
