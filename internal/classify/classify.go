@@ -19,12 +19,11 @@ type Protocol int
 
 // Wire protocols Day 1 can detect. REST-JSON and REST-XML arrive with the generated routers.
 const (
-	ProtocolUnknown Protocol = iota
-	ProtocolJSON             // operation in the X-Amz-Target header
-	ProtocolQuery            // operation in the Action parameter
-	// ProtocolRESTXML is never returned by Classify yet. The proxy uses it to pick the S3 error
-	// shape for requests whose credential scope says s3.
-	ProtocolRESTXML
+	ProtocolUnknown  Protocol = iota
+	ProtocolJSON              // operation in the X-Amz-Target header
+	ProtocolQuery             // operation in the Action parameter
+	ProtocolRESTXML           // S3: method, path, query and headers pick the operation
+	ProtocolRESTJSON          // Lambda: method and path pick the operation
 )
 
 // String returns a short name for logs and errors.
@@ -36,6 +35,8 @@ func (p Protocol) String() string {
 		return "query"
 	case ProtocolRESTXML:
 		return "rest-xml"
+	case ProtocolRESTJSON:
+		return "rest-json"
 	default:
 		return Unknown
 	}
@@ -66,6 +67,20 @@ func Classify(req *http.Request, body []byte, auth sigv4.Authorization) Result {
 		Region:    orUnknown(auth.Region),
 		Operation: Unknown,
 		Protocol:  ProtocolUnknown,
+	}
+
+	// A REST service is routed by method, path, query and headers, and only by those. Its
+	// X-Amz-Target and Action are ignored: the service ignores them too, so honouring one
+	// would let a request be classified as a harmless operation while it performs another.
+	if proto, ok := restProtocols[res.Service]; ok {
+		res.Protocol = proto
+		if r, ok := classifyREST(res.Service, req); ok {
+			res.Operation = r.operation
+			if validResource(r.resource) {
+				res.Resource = r.resource
+			}
+		}
+		return res
 	}
 
 	targets := req.Header.Values("X-Amz-Target")

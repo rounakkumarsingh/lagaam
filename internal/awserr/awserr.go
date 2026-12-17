@@ -73,6 +73,11 @@ func build(p classify.Protocol, status int, code, message, requestID string) Res
 		}
 		body = queryBody(errType, code, message, requestID)
 		h.Set("Content-Type", "text/xml")
+	case classify.ProtocolRESTJSON:
+		jc := jsonCode(code)
+		body = jsonBody(jc, message)
+		h.Set("Content-Type", "application/json")
+		h.Set("X-Amzn-Errortype", jc)
 	default:
 		jc := jsonCode(code)
 		body = jsonBody(jc, message)

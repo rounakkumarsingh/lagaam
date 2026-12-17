@@ -617,3 +617,14 @@ func TestS3DenialIsXML(t *testing.T) {
 		t.Errorf("upstream was called %d time(s)", h.up.count())
 	}
 }
+
+// Lambda clients read the error type from X-Amzn-Errortype in a JSON body.
+func TestLambdaDenialIsRESTJSON(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	resp, body := do(t, h.signed(t, reqSpec{method: "GET", path: "/2015-03-31/functions", service: "lambda"}))
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Amzn-Errortype") != "AccessDeniedException" ||
+		resp.Header.Get("Content-Type") != "application/json" {
+		t.Errorf("lambda denial = %d %v %s", resp.StatusCode, resp.Header, body)
+	}
+}

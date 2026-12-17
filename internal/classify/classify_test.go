@@ -115,8 +115,10 @@ func TestClassify(t *testing.T) {
 		{name: "Action in a JSON body is ignored", method: "POST", url: base, ctype: json10,
 			body: "Action=DeleteUser", auth: scope("dynamodb"),
 			wantService: "dynamodb", wantRegion: "ap-south-1", wantOp: Unknown, wantProto: ProtocolUnknown},
-		{name: "REST-style request without target or Action", method: "GET", url: "http://127.0.0.1:43111/2015-03-31/functions", ctype: "",
-			auth: scope("lambda"), wantService: "lambda", wantRegion: "ap-south-1", wantOp: Unknown, wantProto: ProtocolUnknown},
+		{name: "REST request for a service without a router", method: "GET", url: "http://127.0.0.1:43111/2015-03-31/functions", ctype: "",
+			auth: scope("apigateway"), wantService: "apigateway", wantRegion: "ap-south-1", wantOp: Unknown, wantProto: ProtocolUnknown},
+		{name: "lambda is routed by path", method: "GET", url: "http://127.0.0.1:43111/2015-03-31/functions", ctype: "",
+			auth: scope("lambda"), wantService: "lambda", wantRegion: "ap-south-1", wantOp: "ListFunctions", wantProto: ProtocolRESTJSON},
 		{name: "nil body", method: "POST", url: base, ctype: formType,
 			auth: scope("iam"), wantService: "iam", wantRegion: "ap-south-1", wantOp: Unknown, wantProto: ProtocolUnknown},
 

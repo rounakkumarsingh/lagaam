@@ -176,3 +176,12 @@ func TestAccessDeniedAndWrite(t *testing.T) {
 		t.Errorf("body missing reason: %s", rec.Body)
 	}
 }
+
+func TestRESTJSONError(t *testing.T) {
+	t.Parallel()
+	r := build(classify.ProtocolRESTJSON, 403, CodeAccessDenied, "denied", rid)
+	if r.Header.Get("Content-Type") != "application/json" || r.Header.Get("X-Amzn-Errortype") != "AccessDeniedException" ||
+		string(r.Body) != `{"__type":"AccessDeniedException","message":"denied"}` {
+		t.Errorf("rest-json error = %v %s", r.Header, r.Body)
+	}
+}
