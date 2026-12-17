@@ -311,3 +311,19 @@ func TestRunSignalHandling(t *testing.T) {
 		t.Fatal("SIGTERM was not forwarded to the child")
 	}
 }
+
+func TestResolveRegion(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, configured, want string }{
+		{"nothing configured falls back to the default", "", "ap-south-1"},
+		{"a configured region wins", "eu-west-1", "eu-west-1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := resolveRegion(tc.configured); got != tc.want {
+				t.Errorf("resolveRegion(%q) = %q, want %q", tc.configured, got, tc.want)
+			}
+		})
+	}
+}

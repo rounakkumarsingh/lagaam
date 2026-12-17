@@ -118,7 +118,7 @@ usage() {
 Usage: scripts/fixtures.sh --role-arn ARN [--region REGION] [--lagaam PATH] [--skip-cli] [--skip-boto3]
 
   --role-arn   role the proxy assumes (arn:aws:iam::<account>:role/lagaam-agent)
-  --region     region for the agent (default: from your AWS configuration)
+  --region     region for the agent (default: ap-south-1)
   --lagaam     path to the lagaam binary (default: bin/lagaam, built by `make build`)
   FORCE=1      record into a directory that already holds fixtures (files are never overwritten,
                but you will get duplicates)
@@ -126,7 +126,7 @@ EOF
 }
 
 ROLE_ARN=""
-REGION=""
+REGION="ap-south-1"
 LAGAAM="$REPO_ROOT/bin/lagaam"
 DO_CLI=1
 DO_BOTO3=1

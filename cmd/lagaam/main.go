@@ -34,6 +34,7 @@ func usage(w io.Writer) {
   lagaam run --role-arn ARN [--region REGION] [--record DIR] [--verbose] -- command [args...]
 
 Runs command with placeholder AWS credentials; every AWS call it makes goes through a
-local proxy that re-signs it with the role's credentials.
+local proxy that re-signs it with the role's credentials. The agent's region is --region,
+else your AWS configuration, else ap-south-1.
 `)
 }

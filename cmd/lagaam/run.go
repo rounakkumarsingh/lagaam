@@ -46,7 +46,7 @@ func runCommand(args []string, d deps) int {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(d.stderr)
 	roleARN := fs.String("role-arn", "", "IAM role ARN the proxy assumes and re-signs requests as (required)")
-	region := fs.String("region", "", "AWS region for the agent (default: from your AWS configuration)")
+	region := fs.String("region", "", "AWS region for the agent (default: from your AWS configuration, else ap-south-1)")
 	recordDir := fs.String("record", "", "write sanitized request fixtures to this directory")
 	verbose := fs.Bool("verbose", false, "log every proxied request to stderr")
 	if err := fs.Parse(args); err != nil {
@@ -204,6 +204,18 @@ func fail(d deps, err error) int {
 	return 1
 }
 
+// defaultRegion is used when neither --region nor the caller's AWS configuration names one.
+const defaultRegion = "ap-south-1"
+
+// resolveRegion returns the region from the AWS configuration chain (which already includes
+// the --region flag), or defaultRegion when that chain found none.
+func resolveRegion(configured string) string {
+	if configured == "" {
+		return defaultRegion
+	}
+	return configured
+}
+
 // loadAWSCredentials resolves the region and an assume-role provider from the caller's
 // normal AWS configuration (environment, shared files, SSO), then fetches the first set of
 // credentials. The returned provider caches and refreshes them.
@@ -216,9 +228,7 @@ func loadAWSCredentials(ctx context.Context, roleARN, region, sessionName string
 	if err != nil {
 		return nil, "", fmt.Errorf("load AWS configuration: %w", err)
 	}
-	if cfg.Region == "" {
-		return nil, "", errors.New("no AWS region: pass --region or set AWS_REGION")
-	}
+	cfg.Region = resolveRegion(cfg.Region)
 	provider := aws.NewCredentialsCache(stscreds.NewAssumeRoleProvider(sts.NewFromConfig(cfg), roleARN,
 		func(o *stscreds.AssumeRoleOptions) { o.RoleSessionName = sessionName }))
 	if _, err := provider.Retrieve(ctx); err != nil {

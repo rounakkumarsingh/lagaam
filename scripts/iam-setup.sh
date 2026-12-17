@@ -57,6 +57,7 @@ BOUNDARY_ARN="arn:aws:iam::${ACCOUNT_ID}:policy/${BOUNDARY_NAME}"
 ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/${AGENT_ROLE}"
 
 export AWS_PAGER=""
+export AWS_DEFAULT_REGION="ap-south-1" # IAM is global, but the CLI needs some region
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
