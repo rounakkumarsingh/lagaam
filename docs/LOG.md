@@ -118,3 +118,6 @@ A user file replaces the built-in pack; a bad or missing file stops the run befo
 
 ## 2026-12-19: EC2 denial errors
 EC2 uses its own envelope (`<Response><Errors>`), so refusals now use it; before, the CLI could not read them. Classification still says Query. The test drives the real EC2 SDK client.
+
+## 2026-12-19: demo setup and teardown
+`scripts/demo/{setup,teardown}` for `lagaam-prod-users` and `lagaam-scratch-uploads`. They refuse other accounts and only touch tables tagged `Project=lagaam`. Tested against a stub `aws`; not yet run for real.

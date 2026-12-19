@@ -378,7 +378,7 @@ Done when: Claude Code trying `DeleteTable` gets a readable deny, locally.
 - [x] `init`/`doctor`, CI end-to-end test with DynamoDB Local, `explain`
 - [x] README, THREAT_MODEL.md, DESIGN.md synced, in-process benchmarks
 - [x] EC2 denial errors
-- [ ] Demo setup/teardown
+- [x] Demo setup/teardown
 - [ ] DeleteTable blast radius
 - [ ] `bench-aws.sh` + BENCHMARKS.md
 - [ ] Agent scenarios recorded, SCENARIOS.md

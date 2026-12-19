@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Deletes the demo tables, and only tables these scripts tagged. Safe to run again.
+# Usage: AWS_PROFILE=lagaam-admin scripts/demo/teardown
+set -euo pipefail
+# shellcheck source=scripts/demo/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+guard
+
+for table in "$PROD_TABLE" "$SCRATCH_TABLE"; do
+  arn="$(table_arn "$table")"
+  if [[ -z "$arn" ]]; then
+    echo "$table: not there"
+  elif tagged "$arn"; then
+    ddb delete-table --table-name "$table" >/dev/null
+    ddb wait table-not-exists --table-name "$table"
+    echo "$table: deleted"
+  else
+    echo "$table: not tagged Project=lagaam, leaving it alone"
+  fi
+done
