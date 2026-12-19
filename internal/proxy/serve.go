@@ -13,7 +13,7 @@ import (
 // Listen binds a free port on the loopback interface only. The caller keeps the listener and
 // hands it to Serve, so there is no window between choosing a port and using it.
 func Listen() (net.Listener, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("proxy: listen on loopback: %w", err)
 	}
@@ -52,9 +52,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	defer cancel()
 	if err := hs.Shutdown(shutdownCtx); err != nil {
 		_ = hs.Close() // cancels the contexts of requests still running
-		<-errc
+		<-errc         //nolint:errcheck // after Close it is http.ErrServerClosed
 		return fmt.Errorf("proxy: shutdown: %w", err)
 	}
-	<-errc
+	<-errc //nolint:errcheck // after Shutdown it is http.ErrServerClosed
 	return nil
 }

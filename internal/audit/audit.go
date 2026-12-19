@@ -123,7 +123,7 @@ func (l *Log) lockedFile() (*os.File, error) {
 		return nil, fmt.Errorf("open audit log: %w", err)
 	}
 	if err := lockFile(f); err != nil {
-		f.Close()
+		_ = f.Close() // the earlier error is the one to report
 		return nil, fmt.Errorf("lock audit log: %w", err)
 	}
 	return f, nil

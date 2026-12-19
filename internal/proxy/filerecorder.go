@@ -21,7 +21,7 @@ type FileRecorder struct {
 
 // NewFileRecorder creates dir if needed.
 func NewFileRecorder(dir string) (*FileRecorder, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("proxy: create fixture directory: %w", err)
 	}
 	return &FileRecorder{dir: dir, next: map[string]int{}}, nil
@@ -41,7 +41,7 @@ func (f *FileRecorder) Record(c Capture) error {
 	for {
 		f.next[prefix]++
 		path := filepath.Join(f.dir, fmt.Sprintf("%s-%03d.json", prefix, f.next[prefix]))
-		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}

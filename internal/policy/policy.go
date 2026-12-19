@@ -99,7 +99,7 @@ func (e *Engine) decide(_ context.Context, c classify.Result) Decision {
 	resource := cedar.NewEntityUID("Resource", cedar.String(resourceID(c)))
 	entities := e.entities(c, action, resource)
 
-	decision, diag := e.set.IsAuthorized(entities, cedar.Request{
+	decision, diag := cedar.Authorize(e.set, entities, cedar.Request{
 		Principal: e.principal,
 		Action:    action,
 		Resource:  resource,

@@ -42,7 +42,7 @@ func logCommand(ctx context.Context, args []string, stdout, stderr io.Writer, po
 		fmt.Fprintf(stderr, "lagaam log: %v\n", err)
 		return 1
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // the user names their own log file
 	if err != nil {
 		fmt.Fprintf(stderr, "lagaam log: %v\n", err)
 		return 1
@@ -175,7 +175,7 @@ func verifyLogCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "lagaam verify-log: %v\n", err)
 		return 1
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // the user names their own log file
 	if err != nil {
 		fmt.Fprintf(stderr, "lagaam verify-log: %v\n", err)
 		return 1

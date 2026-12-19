@@ -203,7 +203,7 @@ func runCommand(args []string, d deps) int {
 	fmt.Fprintf(d.stderr, "lagaam: session %s, proxy on %s, re-signing as %s\n", sessionID, ln.Addr(), *roleARN)
 	fmt.Fprintf(d.stderr, "lagaam: default policy pack, %d protected pattern(s)\n", len(protected))
 
-	cmd := exec.Command(command[0], command[1:]...)
+	cmd := exec.Command(command[0], command[1:]...) //nolint:gosec,noctx // the user's command, which outlives any request context
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.stdin, d.stdout, d.stderr
 	cmd.Env = buildEnv(d.environ, envParams{
 		KeyID: ph.KeyID, Secret: ph.Secret, Endpoint: endpoint,

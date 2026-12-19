@@ -26,7 +26,8 @@ func NewClient(baseURL string, key []byte, hc *http.Client) (*Client, error) {
 	if err != nil || u.Host == "" {
 		return nil, fmt.Errorf("approvalapi: %q is not a URL", baseURL)
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && u.Hostname() == "127.0.0.1") {
+	loopback := u.Scheme == "http" && u.Hostname() == "127.0.0.1"
+	if u.Scheme != "https" && !loopback {
 		return nil, fmt.Errorf("approvalapi: %q must use https", baseURL)
 	}
 	if len(key) < MinKeyBytes {

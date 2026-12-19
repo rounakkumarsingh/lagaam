@@ -50,7 +50,7 @@ func (s Store) Get(ctx context.Context, ref string) (string, error) {
 // opRead runs the 1Password CLI without a shell. stderr is not captured into the error: op
 // prints its own messages there, and nothing of the secret's can end up in our logs.
 func opRead(ctx context.Context, ref string) (string, error) {
-	out, err := exec.CommandContext(ctx, "op", "read", "--no-newline", ref).Output()
+	out, err := exec.CommandContext(ctx, "op", "read", "--no-newline", ref).Output() //nolint:gosec // no shell; ref comes from the user's config
 	if err != nil {
 		return "", fmt.Errorf("op read failed (is the 1Password CLI signed in?): %w", err)
 	}

@@ -131,11 +131,11 @@ func run(modelDir, out, pkg string) error {
 	if err != nil {
 		return fmt.Errorf("format generated code: %w", err)
 	}
-	return os.WriteFile(out, src, 0o644)
+	return os.WriteFile(out, src, 0o644) //nolint:gosec // generated source file
 }
 
 func build(path string, svc service) (routes []route, skipped []string, err error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // reads the vendored models
 	if err != nil {
 		return nil, nil, err
 	}

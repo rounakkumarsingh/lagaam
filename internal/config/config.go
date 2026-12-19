@@ -43,7 +43,7 @@ func DefaultPath() (string, error) {
 // keys are errors, so a misspelled "protect" cannot silently protect nothing.
 func Load(path string, required bool) (Config, error) {
 	var c Config
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // the user names their own config file
 	if errors.Is(err, fs.ErrNotExist) && !required {
 		return c, nil
 	}

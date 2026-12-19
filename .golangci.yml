@@ -14,9 +14,13 @@ linters:
       - comments
       - std-error-handling
     rules:
+      # Tests talk to in-process servers through helpers that close bodies for them.
       - path: _test\.go
         linters:
+          - bodyclose
+          - errcheck
           - gosec
+          - noctx
 
 formatters:
   enable:
