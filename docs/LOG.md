@@ -124,3 +124,6 @@ EC2 uses its own envelope (`<Response><Errors>`), so refusals now use it; before
 
 ## 2026-12-19: blast radius on table deletion
 An asked `DeleteTable` now shows ARN, item count and size. `DescribeTable` counts lag by about six hours (AWS docs), so one `Scan Select=COUNT` page gives the live count ("at least N" beyond a page) and a stale zero is never shown. Failures read "unknown" and still ask. Hard denies make no calls. The Lambdas need redeploying to display it.
+
+## 2026-12-19: AWS latency benchmark script
+`scripts/bench-aws.sh` times 1,000 calls each, direct and through Lagaam, with the SDK (the CLI startup would swamp the numbers), and rewrites the "Against AWS" section of BENCHMARKS.md. The audit log is on the real disk, so fsync is counted. Smoke-tested against a local fake; numbers wait for a real run, so the Day 3 box stays open.
