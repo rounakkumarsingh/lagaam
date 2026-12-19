@@ -56,7 +56,7 @@ The pack is [policies/default.cedar](policies/default.cedar), plain Cedar. `@ask
 
 sts, dynamodb, s3, lambda, ec2, rds, iam, cloudformation. Anything else is refused. All eight have
 been forwarded to real AWS through Lagaam. Approvals have been exercised from
-Discord; the email fallback has not delivered a message yet.
+Discord, and the fallback email is delivered.
 
 ## The hard parts
 

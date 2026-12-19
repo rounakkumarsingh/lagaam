@@ -100,3 +100,6 @@ Two sentences corrected (streaming uploads, grant order) and a "Changes made dur
 
 ## 2026-12-19: IAM through the proxy
 `iam:ListUsers` was approved and worked through Lagaam, so all eight services have now reached real AWS. Email had failed because the address was verified in eu-north-1, not ap-south-1; it is now verified in Mumbai.
+
+## 2026-12-19: approval email delivered
+Confirmed by Rounak after verifying the address in ap-south-1. Deciding through the emailed link has not been reported yet.
