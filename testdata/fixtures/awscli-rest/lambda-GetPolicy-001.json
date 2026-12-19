@@ -1,0 +1,24 @@
+{
+  "method": "GET",
+  "path": "/2015-03-31/functions/lagaam-fixture-nonexistent/policy",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "d7b98c67-6ef0-4a3a-9ed4-ec3b11f5f656"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/c,a,g,E,N cfg/retry-mode#standard md/installer#script-exe sid/9b1c8b61c2f3 md/distrib#omarchy.4 md/prompt#off md/command#lambda.get-policy"
+    ]
+  },
+  "service": "lambda",
+  "region": "ap-south-1",
+  "operation": "GetPolicy",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-json",
+  "body_length": 0
+}

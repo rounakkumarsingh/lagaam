@@ -1,0 +1,28 @@
+{
+  "method": "GET",
+  "path": "/lagaam-fixture-nonexistent/dir/key.txt",
+  "query": "acl",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "d5d78fa0-f509-4fdf-a2f0-5373a76265b8"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/c,a,g,E,N cfg/retry-mode#standard md/installer#script-exe sid/9b1c8b61c2f3 md/distrib#omarchy.4 md/prompt#off md/command#s3api.get-object-acl"
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "GetObjectAcl",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-xml",
+  "body_length": 0
+}

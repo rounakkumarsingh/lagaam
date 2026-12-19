@@ -1,0 +1,33 @@
+{
+  "method": "PUT",
+  "path": "/lagaam-fixture-nonexistent/dir/other.txt",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "312d0267-5db3-4c50-a5a1-e64733f9c951"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "Content-Length": [
+      "0"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/c,a,g,E,N cfg/retry-mode#standard md/installer#script-exe sid/9b1c8b61c2f3 md/distrib#omarchy.4 md/prompt#off md/command#s3api.copy-object"
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ],
+    "X-Amz-Copy-Source": [
+      "lagaam-fixture-nonexistent/dir/key.txt"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "CopyObject",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-xml",
+  "body_length": 0
+}

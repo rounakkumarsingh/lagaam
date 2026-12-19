@@ -1,0 +1,37 @@
+{
+  "method": "POST",
+  "path": "/lagaam-fixture-nonexistent",
+  "query": "delete",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "39a8252e-b32a-4661-81ea-4f1e91ddb47e"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "Content-Length": [
+      "123"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/c,a,W,g,E,N cfg/retry-mode#standard md/installer#script-exe sid/9b1c8b61c2f3 md/distrib#omarchy.4 md/prompt#off md/command#s3api.delete-objects"
+    ],
+    "X-Amz-Checksum-Crc64nvme": [
+      "jJ7UXwZsNc8="
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ],
+    "X-Amz-Sdk-Checksum-Algorithm": [
+      "CRC64NVME"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "DeleteObjects",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-xml",
+  "body_length": 123
+}

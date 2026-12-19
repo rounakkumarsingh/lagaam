@@ -1,0 +1,31 @@
+{
+  "method": "DELETE",
+  "path": "/lagaam-fixture-nonexistent",
+  "query": "tagging",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "b6765860-480a-4940-90e8-7690dc438a13"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1"
+    ],
+    "Content-Length": [
+      "0"
+    ],
+    "User-Agent": [
+      "aws-cli/2.36.49 md/awscrt#0.36.4 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.14.6 md/pyimpl#CPython m/c,a,g,E,N cfg/retry-mode#standard md/installer#script-exe sid/9b1c8b61c2f3 md/distrib#omarchy.4 md/prompt#off md/command#s3api.delete-bucket-tagging"
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "DeleteBucketTagging",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-xml",
+  "body_length": 0
+}
