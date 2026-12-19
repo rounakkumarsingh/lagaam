@@ -10,6 +10,23 @@
         "sts:GetCallerIdentity"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "ReadOnlyForTheOtherForwardedServices",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:Get*",
+        "lambda:List*",
+        "ec2:Describe*",
+        "rds:Describe*",
+        "rds:ListTagsForResource",
+        "iam:Get*",
+        "iam:List*",
+        "cloudformation:Describe*",
+        "cloudformation:Get*",
+        "cloudformation:List*"
+      ],
+      "Resource": "*"
     }
   ]
 }

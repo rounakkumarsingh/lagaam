@@ -35,3 +35,10 @@ forbid (principal, action == Action::"iam:CreateAccessKey", resource);
 @reason("agents may not call the approvals API")
 forbid (principal, action, resource)
 when { resource.service == "execute-api" };
+
+// Nor may it tamper with the approval stack itself: writing the approvals table or replacing
+// its functions would approve its own requests by another door. Reads stay allowed.
+@reason("agents may not change Lagaam's own approval stack")
+forbid (principal, action, resource)
+when { resource.name like "*lagaam-approvals*" }
+unless { action in Action::"Read" };

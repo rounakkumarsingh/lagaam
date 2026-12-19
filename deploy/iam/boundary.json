@@ -28,6 +28,24 @@
         "execute-api:Invoke"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "DenyTheApprovalStack",
+      "Effect": "Deny",
+      "Action": [
+        "dynamodb:*",
+        "lambda:*",
+        "ssm:*",
+        "cloudformation:*",
+        "iam:*"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:*:*:table/lagaam-approvals*",
+        "arn:aws:lambda:*:*:function:lagaam-approvals*",
+        "arn:aws:ssm:*:*:parameter/lagaam/*",
+        "arn:aws:cloudformation:*:*:stack/lagaam-approvals/*",
+        "arn:aws:iam::*:role/lagaam-*"
+      ]
     }
   ]
 }

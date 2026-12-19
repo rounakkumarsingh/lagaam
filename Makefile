@@ -1,4 +1,4 @@
-.PHONY: gen test lint fuzz build
+.PHONY: gen test lint fuzz build lambda bench
 
 BIN        := bin
 FUZZTIME   ?= 10s
@@ -24,3 +24,11 @@ fuzz:
 
 build:
 	CGO_ENABLED=0 go build -trimpath -o $(BIN)/lagaam ./cmd/lagaam
+
+# Lambda bootstrap binaries for template.yaml (provided.al2023 on arm64).
+lambda:
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -tags lambda.norpc -ldflags="-s -w" -o build/approvals-api/bootstrap ./cmd/approvals/api
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -tags lambda.norpc -ldflags="-s -w" -o build/approvals-decide/bootstrap ./cmd/approvals/decide
+
+bench:
+	go test -run '^$$' -bench . -benchmem ./...

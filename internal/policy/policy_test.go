@@ -51,6 +51,11 @@ func TestDefaultPack(t *testing.T) {
 		{"create access key is hard deny", req("iam", "CreateAccessKey", "alice"), Deny, "access keys"},
 		{"execute-api is hard deny", req("execute-api", "Invoke", ""), Deny, "approvals API"},
 		{"execute-api even when unknown", req("execute-api", classify.Unknown, ""), Deny, "approvals API"},
+		{"approving itself in the table", req("dynamodb", "UpdateItem", "lagaam-approvals"), Deny, "approval stack"},
+		{"by table ARN", req("dynamodb", "PutItem", "arn:aws:dynamodb:ap-south-1:1:table/lagaam-approvals"), Deny, "approval stack"},
+		{"replacing the decide function", req("lambda", "UpdateFunctionCode", "lagaam-approvals-decide"), Deny, "approval stack"},
+		{"updating the stack", req("cloudformation", "UpdateStack", "lagaam-approvals"), Deny, "approval stack"},
+		{"reading the stack is fine", req("lambda", "GetFunction", "lagaam-approvals-api"), Allow, "allowed"},
 		{"unknown operation asks", req("dynamodb", classify.Unknown, ""), Ask, "no policy covers"},
 		{"unknown service asks", req(classify.Unknown, classify.Unknown, ""), Ask, "no policy covers"},
 		{"unclassified verb asks", req("dynamodb", "RestoreTableFromBackup", "users"), Ask, "no policy covers"},
@@ -163,8 +168,8 @@ func TestDefaultPackShape(t *testing.T) {
 			}
 		}
 	}
-	if n != 7 {
-		t.Errorf("default pack has %d policies, want 7; update this test with the pack", n)
+	if n != 8 {
+		t.Errorf("default pack has %d policies, want 8; update this test with the pack", n)
 	}
 }
 

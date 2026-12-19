@@ -1,0 +1,147 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Lagaam approval service - holds "ask" calls until the owner decides
+
+# Deploy with the stack name lagaam-approvals: the agent role's boundary and the default
+# Cedar pack protect resources by that name. Build first with `make lambda`.
+
+Parameters:
+  OwnerEmail:
+    Type: String
+    Default: ""
+    Description: SES-verified address that receives approval links (empty disables email)
+  DiscordPublicKey:
+    Type: String
+    Default: ""
+    Description: Application public key from the Discord Developer Portal
+  DiscordChannelId:
+    Type: String
+    Default: ""
+    Description: Private channel the bot posts to (empty disables Discord)
+  DiscordOwnerId:
+    Type: String
+    Default: ""
+    Description: Your Discord user id; nobody else's clicks count
+  HmacParameterName:
+    Type: String
+    Default: /lagaam/hmac-key
+  DiscordTokenParameterName:
+    Type: String
+    Default: /lagaam/discord-bot-token
+
+Globals:
+  Function:
+    Runtime: provided.al2023
+    Architectures: [arm64]
+    Handler: bootstrap
+    MemorySize: 256
+    Timeout: 10
+
+Resources:
+  Approvals:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: lagaam-approvals
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: lagaam-approvals-api
+      CodeUri: build/approvals-api/
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Approvals
+          HMAC_PARAMETER: !Ref HmacParameterName
+          DISCORD_TOKEN_PARAMETER: !Ref DiscordTokenParameterName
+          DISCORD_CHANNEL_ID: !Ref DiscordChannelId
+          OWNER_EMAIL: !Ref OwnerEmail
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:PutItem, dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Approvals.Arn
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource:
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${HmacParameterName}
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DiscordTokenParameterName}
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+      Events:
+        Create:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /approvals}
+        Read:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: "/approvals/{id}"}
+
+  DecideFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: lagaam-approvals-decide
+      CodeUri: build/approvals-decide/
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Approvals
+          DISCORD_TOKEN_PARAMETER: !Ref DiscordTokenParameterName
+          DISCORD_CHANNEL_ID: !Ref DiscordChannelId
+          DISCORD_PUBLIC_KEY: !Ref DiscordPublicKey
+          DISCORD_OWNER_ID: !Ref DiscordOwnerId
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Approvals.Arn
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DiscordTokenParameterName}
+      Events:
+        Page:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: "/approve/{token}"}
+        Submit:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: "/approve/{token}"}
+        Discord:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /discord}
+
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ApiFunction}
+      RetentionInDays: 14
+
+  DecideLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${DecideFunction}
+      RetentionInDays: 14
+
+Outputs:
+  ApiUrl:
+    Description: Put this in lagaam.yaml as approvals.url
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}
+  DiscordInteractionsUrl:
+    Description: Set this as the Interactions Endpoint URL in the Discord Developer Portal
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/discord

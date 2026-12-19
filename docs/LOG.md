@@ -58,3 +58,6 @@ S3 `UNSIGNED-PAYLOAD` and trailer uploads stream through unbuffered; signed-hash
 ## 2026-12-19: approval broker and the two Lambdas
 `internal/approval` (proxy side), `internal/approvalserver` + `cmd/approvals/{api,decide}`, `internal/discord`, `internal/approvalapi` (HMAC over timestamp, method, path, body hash). Tested in process end to end with a real Ed25519 key.
 Decisions: an approval is keyed by a request hash, not the connection, because the CLI times out at 60 s and retries while the human has 120 s; one-off approvals pass exactly one call. Window grants are in memory, never for an unknown resource, and consulted only after Cedar says ask (DESIGN says "before Cedar"; after means a grant can never lift a hard deny). The email page decides on POST only.
+
+## 2026-12-19: SAM stack, and closing a self-approval hole
+`template.yaml` + `make lambda`. Surprise while writing it: the agent role has `dynamodb:*` and `UpdateItem` is an ordinary Write, so an agent could have marked its own approval "approved" in the table (or replaced the decide Lambda). Now two layers deny writes to anything named `lagaam-approvals`: a hard forbid in the default pack (one rule beyond DESIGN) and an explicit deny in the role boundary. The agent role also gained read-only actions for lambda, ec2, rds, iam and cloudformation.
