@@ -79,3 +79,6 @@ Multipart and copy are ordinary writes. Permission changes (bucket policy, ACLs,
 
 ## 2026-12-19: `lagaam init`
 Moves the broker key into 1Password (JSON template on stdin, never argv) or the keyring, and only edits files after reading the key back. `run` with a `broker:` section reads nothing from `~/.aws`. Tested against temporary directories and fakes only; the real `op` and keyring paths are unverified.
+
+## 2026-12-19: `lagaam explain`
+Audit entries now carry the request id the client saw (Lagaam's on a refusal, AWS's on a forwarded call), denials name `lagaam explain <id>`, and explain prints the Cedar statements that decided it. It reads this binary's pack, so an id from an older pack may show different text. Also: `init` now backs up before touching `lagaam.yaml`.

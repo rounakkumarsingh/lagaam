@@ -221,9 +221,6 @@ Type yes to continue: `, maskKey(k.id), *profile, dest, plain(d.configPath), pla
 	if err := errors.Join(idErr, secretErr); err != nil || gotID != k.id || gotSecret != k.secret {
 		return fail("the stored key could not be read back (%v); the credentials file was not changed", err)
 	}
-	if err := addBroker(d.configPath, refs); err != nil {
-		return fail("%v; the credentials file was not changed", err)
-	}
 	bf, err := os.OpenFile(backup, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // next to the file it copies
 	if err == nil {
 		_, werr := bf.Write(content)
@@ -231,6 +228,9 @@ Type yes to continue: `, maskKey(k.id), *profile, dest, plain(d.configPath), pla
 	}
 	if err != nil {
 		return fail("back up: %v; the credentials file was not changed", err)
+	}
+	if err := addBroker(d.configPath, refs); err != nil {
+		return fail("%v; the credentials file was not changed", err)
 	}
 	if err := writeFileAtomic(credsPath, []byte(k.remaining)); err != nil {
 		return fail("rewrite %s: %v", plain(credsPath), err)

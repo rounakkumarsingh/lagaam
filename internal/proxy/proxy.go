@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -159,6 +160,7 @@ type outcome struct {
 	policyIDs []string
 	approval  string
 	forwarded bool // the request was sent to AWS
+	requestID string
 }
 
 // ServeHTTP verifies, classifies, authorises, re-signs and forwards one request.
@@ -192,6 +194,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"status", sw.status,
 			"duration_ms", time.Since(start).Milliseconds(),
 		)
+		// The id the client saw: Lagaam's own on an error, AWS's on a forwarded response.
+		o.requestID = cmp.Or(sw.Header().Get("X-Amzn-Requestid"), sw.Header().Get("X-Amz-Request-Id"))
 		s.audit(start, &o, sw.status)
 	}()
 
@@ -344,6 +348,7 @@ func (s *Server) audit(start time.Time, o *outcome, status int) {
 		return
 	}
 	err := s.cfg.Audit.Append(audit.Entry{
+		RequestID:  o.requestID,
 		Time:       start,
 		Session:    s.cfg.Session,
 		Agent:      s.cfg.Agent,

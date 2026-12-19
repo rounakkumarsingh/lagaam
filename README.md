@@ -33,6 +33,9 @@ from your phone, deploy the stack: [docs/DEPLOY.md](docs/DEPLOY.md).
 `./bin/lagaam doctor` looks for real AWS keys an agent running as you could read (`~/.aws`,
 shell history, `.env` files), and prints only masked ids.
 
+Every refusal ends with a request id: `./bin/lagaam explain <id>` shows the call, the decision
+and the Cedar policy that made it.
+
 ## What the default policy does
 
 | Call | Result |

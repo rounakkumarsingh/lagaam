@@ -37,10 +37,11 @@ type Entry struct {
 	Decision   string    `json:"decision"` // allow, deny, ask, unauthenticated, rejected, ...
 	PolicyIDs  []string  `json:"policy_ids,omitempty"`
 	ApprovalID string    `json:"approval_id,omitempty"`
-	Forwarded  bool      `json:"forwarded"`  // the request was sent to AWS
-	Status     int       `json:"status"`     // HTTP status the agent received
-	LatencyMS  int64     `json:"latency_ms"` // time to finish the request
-	Prev       string    `json:"prev"`       // set by Append
+	RequestID  string    `json:"request_id,omitempty"` // the id the agent saw in the response
+	Forwarded  bool      `json:"forwarded"`            // the request was sent to AWS
+	Status     int       `json:"status"`               // HTTP status the agent received
+	LatencyMS  int64     `json:"latency_ms"`           // time to finish the request
+	Prev       string    `json:"prev"`                 // set by Append
 }
 
 // Log appends entries to one file. It is safe for concurrent use, and several processes may
@@ -174,6 +175,7 @@ func clip(e Entry) Entry {
 	e.Region = clipString(e.Region, maxField)
 	e.Decision = clipString(e.Decision, maxField)
 	e.ApprovalID = clipString(e.ApprovalID, maxField)
+	e.RequestID = clipString(e.RequestID, maxField)
 	e.Resource = clipString(e.Resource, maxResource)
 	if len(e.PolicyIDs) > 0 {
 		ids := make([]string, 0, min(len(e.PolicyIDs), 16))

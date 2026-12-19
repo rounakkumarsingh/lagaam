@@ -97,7 +97,10 @@ unset AWS_PROFILE
 This stores the key from the `lagaam-broker` profile in 1Password (or `--store keyring`),
 adds a `broker:` section to `lagaam.yaml`, backs up the credentials file and removes the
 key's two lines. Delete the backup once `lagaam run` works. After this, step 7 needs no
-`AWS_PROFILE`. The `op` path has only been tested against a fake `op`.
+`AWS_PROFILE`. The `op` path has only been tested against a fake `op`;
+check that `op read op://...` works in a plain terminal first. If you plan to rotate the
+broker key, do that before `init`. `scripts/fixtures.sh` runs with an empty config, so it
+needs a profile that still holds a key.
 
 ## 7. Check it
 

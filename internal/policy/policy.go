@@ -204,3 +204,12 @@ func (e *Engine) isProtected(name string) bool {
 	}
 	return false
 }
+
+// Source returns the Cedar text of a policy, for explaining a past decision.
+func (e *Engine) Source(id string) (string, bool) {
+	p := e.set.Get(cedar.PolicyID(id))
+	if p == nil {
+		return "", false
+	}
+	return string(p.MarshalCedar()), true
+}

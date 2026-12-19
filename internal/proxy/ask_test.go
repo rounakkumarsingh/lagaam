@@ -4,9 +4,12 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rounakkumarsingh/lagaam/internal/approval"
 	"github.com/rounakkumarsingh/lagaam/internal/classify"
+	"github.com/rounakkumarsingh/lagaam/internal/policy"
+	"github.com/rounakkumarsingh/lagaam/policies"
 )
 
 type approverFunc func(approval.Request) approval.Result
@@ -82,5 +85,31 @@ func TestRequestHash(t *testing.T) {
 	}
 	if hashes[0] != hashes[1] || hashes[0] == hashes[2] || hashes[0] == hashes[3] {
 		t.Errorf("hashes = %v", hashes)
+	}
+}
+
+// The id in a denial is the one in the audit log, so `lagaam explain` can find it.
+func TestDenialRequestIDIsAudited(t *testing.T) {
+	t.Parallel()
+	log := &memAudit{}
+	engine, err := policy.New(policy.Config{Policies: policies.Default})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, withAudit(log), func(c *Config) { c.Policy = CedarPolicy(engine) })
+	resp, body := do(t, h.signed(t, reqSpec{service: "dynamodb", ctype: json10, target: "DynamoDB_20120810.DeleteTable", body: `{"TableName":"t"}`}))
+	id := resp.Header.Get("X-Amzn-Requestid")
+	// The entry is written after the response is sent, so give the handler a moment.
+	for range 100 {
+		log.mu.Lock()
+		n := len(log.entries)
+		log.mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if id == "" || log.last(t).RequestID != id || !strings.Contains(body, "lagaam explain "+id) {
+		t.Errorf("status %d, id = %q, audited %q, body %s", resp.StatusCode, id, log.last(t).RequestID, body)
 	}
 }

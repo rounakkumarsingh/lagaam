@@ -31,6 +31,8 @@ func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "doctor":
 		home, _ := os.UserHomeDir() // an empty home is reported by the command
 		return doctorCommand(args[1:], home, os.Environ(), stdout, stderr)
+	case "explain":
+		return explainCommand(args[1:], stdout, stderr)
 	case "verify-log":
 		return verifyLogCommand(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
@@ -49,6 +51,7 @@ func usage(w io.Writer) {
 
   lagaam log [--file PATH] [-n N] [-f] [--json]
   lagaam verify-log [--file PATH]
+  lagaam explain [--file PATH] REQUEST_ID
   lagaam init [--profile NAME] [--store op|keyring] [--vault NAME]
   lagaam doctor [--dir PROJECT]
 

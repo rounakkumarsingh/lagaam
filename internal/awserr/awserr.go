@@ -44,7 +44,8 @@ type Response struct {
 
 // AccessDenied returns a 403 AccessDenied whose message explains why, for the agent to read.
 func AccessDenied(p classify.Protocol, reason string) Response {
-	return Error(p, http.StatusForbidden, CodeAccessDenied, reason)
+	id := newRequestID()
+	return build(p, http.StatusForbidden, CodeAccessDenied, reason+" (details: lagaam explain "+id+")", id)
 }
 
 // Error builds an error response in the shape clients of protocol p expect. An unknown
