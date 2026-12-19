@@ -47,7 +47,9 @@ The pack is [policies/default.cedar](policies/default.cedar), plain Cedar. `@ask
 
 ## Services
 
-sts, dynamodb, s3, lambda, ec2, rds, iam, cloudformation. Anything else is refused.
+sts, dynamodb, s3, lambda, ec2, rds, iam, cloudformation. Anything else is refused. (So far
+only sts and dynamodb have been exercised against real AWS; the others are tested against
+fake upstreams.)
 
 ## The hard parts
 

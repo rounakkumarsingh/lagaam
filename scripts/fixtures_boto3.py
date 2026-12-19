@@ -3,10 +3,10 @@
 
 The default set is ten read-only calls. `--set rest` adds S3 and Lambda calls, writes and
 deletes included; fixtures.sh only runs that set under `--protect '*'`, so the proxy refuses
-every one of them after recording it and none reaches AWS.
+every one of them after recording it and none of the writes reaches AWS.
 
-Every call is wrapped so a failure (expected for services Lagaam does not forward yet) never
-stops the run: the request is recorded before the proxy refuses it, and that is the point.
+Every call is wrapped so a failure (expected: the resources do not exist and writes are
+refused) never stops the run: the request is recorded before it is decided, which is the point.
 Requires boto3 with AWS_ENDPOINT_URL support (1.28 or newer): pip install boto3
 """
 import os
@@ -117,7 +117,7 @@ def main() -> int:
             failed += 1
             print(f"{label:<40} {type(err).__name__}: {str(err)[:100]}")
 
-    print(f"\nboto3: {ok} succeeded, {failed} failed (failures are expected for services not forwarded yet)")
+    print(f"\nboto3: {ok} succeeded, {failed} failed (failures are expected)")
     return 0
 
 

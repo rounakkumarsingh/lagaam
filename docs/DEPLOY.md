@@ -3,6 +3,11 @@
 Everything here needs real AWS or your accounts, so a human runs it. Region `ap-south-1`
 throughout. Replace `ACCOUNT_ID`. Use an admin profile for steps 1, 4 and 5, not the broker.
 
+## 0. Tools
+
+AWS CLI v2, [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+(for step 5), 1Password CLI `op` signed in (for the secrets), `openssl`, `jq`, Go and `make`.
+
 ## 1. Update the IAM pieces
 
 `iam-setup.sh` created them before the forwarding and approval work. It never modifies
@@ -78,6 +83,7 @@ protect:
 approvals:
   url: https://xxxx.execute-api.ap-south-1.amazonaws.com   # stack output ApiUrl
   hmac_key: op://Lagaam/approvals/hmac
+  timeout: 90s             # shorter than Claude Code's 120 s command timeout
 ```
 
 ## 7. Check it

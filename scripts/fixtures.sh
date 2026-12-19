@@ -25,7 +25,8 @@
 # CopyObject, multipart, DeleteObject, DeleteBucket, lambda delete-function, invoke ...) into
 # testdata/fixtures/awscli-rest/ and boto3-rest/. That set only ever runs under
 # `lagaam run --protect '*'`: every write asks and every delete is a hard deny, so the proxy
-# refuses it after recording it, and S3 and Lambda are not forwarded at all yet. When the
+# refuses it after recording it. No approval service is configured for any recording session
+# (an empty --config), so nothing can be approved and forwarded by a tap. When the
 # session ends the script reads the audit log and exits non-zero if any non-read call was
 # forwarded.
 set -uo pipefail
@@ -91,7 +92,7 @@ iam list-role-policies --role-name lagaam-agent
 EOF
 }
 
-# S3 and Lambda, reads and writes. Names do not exist; nothing here is forwarded (see above).
+# S3 and Lambda, reads and writes. Names do not exist; writes here are refused (see above).
 # FIX_FILE, FIX_ZIP and FIX_DIR are made by inner_cli. Lines are split on spaces, never eval'd.
 cli_commands_rest() {
   local b="$BUCKET" k="dir/key.txt" arn="arn:aws:lambda:ap-south-1:123456789012:function:$TABLE"
@@ -197,7 +198,7 @@ inner_cli() {
     fi
   done < <(cli_commands)
   echo
-  echo "AWS CLI: $ok succeeded, $failed failed (failures are expected for services not forwarded yet)"
+  echo "AWS CLI: $ok succeeded, $failed failed (failures are expected)"
   return 0
 }
 
@@ -277,6 +278,12 @@ cd "$REPO_ROOT" || die "cannot cd to $REPO_ROOT"
 region_args=()
 [[ -z "$REGION" ]] || region_args=(--region "$REGION")
 
+# Never use the caller's lagaam.yaml here: with approvals configured, a recording session
+# would send every write to their phone, and a tap would forward it.
+EMPTY_CONFIG="$(mktemp)"
+CLEANUP=("$EMPTY_CONFIG")
+trap 'rm -f "${CLEANUP[@]}"' EXIT
+
 # The rest set records writes and deletes, so it runs with every resource protected and its
 # own audit log, which is checked at the end.
 suffix=""
@@ -286,7 +293,7 @@ if [[ "$SET" == rest ]]; then
   suffix="-rest"
   command -v jq >/dev/null || die "jq is required to check the audit log of the rest set"
   AUDIT="$(mktemp)"
-  trap 'rm -f "$AUDIT"' EXIT
+  CLEANUP+=("$AUDIT")
   run_args=(--protect '*' --audit-log "$AUDIT")
 fi
 
@@ -316,7 +323,7 @@ record_session() {
   fi
   mkdir -p "$dir"
   echo "=== $client: recording into $dir"
-  "$LAGAAM" run --role-arn "$ROLE_ARN" ${region_args[@]+"${region_args[@]}"} ${run_args[@]+"${run_args[@]}"} --record "$dir" -- "$@"
+  "$LAGAAM" run --config "$EMPTY_CONFIG" --role-arn "$ROLE_ARN" ${region_args[@]+"${region_args[@]}"} ${run_args[@]+"${run_args[@]}"} --record "$dir" -- "$@"
   local n
   n="$(find "$dir" -name '*.json' | wc -l | tr -d ' ')"
   echo "=== $client: $n fixtures"
