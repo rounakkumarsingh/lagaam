@@ -64,3 +64,6 @@ Decisions: an approval is keyed by a request hash, not the connection, because t
 
 ## 2026-12-19: approvals wired into `lagaam run`
 `ask` now holds the call: `lagaam.yaml` (`protect`, `approvals.url`, `approvals.hmac_key` as `op://` or `keyring:`) is read from the user config dir or `--config` only, never the working directory. A configured but unusable approval service stops the run before the agent starts. Refusals tell the agent not to retry. Audit decisions: `approved`, `owner-denied`, `timeout`, `unavailable`, `canceled`.
+
+## 2026-12-19: end-to-end test and CI
+`make e2e` runs proxy, Cedar pack, broker and both approval handlers against DynamoDB Local in Docker: protected delete refused without asking, owner deny, timeout, approved delete really deletes, audit chain verifies. The Cedar adapter moved to `internal/proxy` so the test uses the same code as the CLI. CI now lints, tests, checks generated files, fuzzes 60 s per target, runs e2e and `sam validate`. Not yet run on GitHub.

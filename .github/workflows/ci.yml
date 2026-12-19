@@ -17,7 +17,8 @@ jobs:
           go-version-file: go.mod
       - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.13
+          version: v2.15
+          args: --build-tags e2e
 
   test:
     runs-on: ubuntu-latest
@@ -26,7 +27,39 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - name: Generated files are up to date
+        run: make gen && git diff --exit-code
       - name: Test (race)
-        run: CGO_ENABLED=1 go test -race ./...
-      - name: Build static binary
-        run: CGO_ENABLED=0 go build ./...
+        run: make test
+      - name: Coverage of the core packages
+        run: CGO_ENABLED=0 go test -cover ./internal/classify ./internal/policy ./internal/sigv4 ./internal/proxy
+      - name: Build static binary and Lambdas
+        run: make build lambda
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: make fuzz FUZZTIME=60s
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: End to end against DynamoDB Local
+        run: make e2e
+
+  sam:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+      - run: sam validate --lint --region ap-south-1

@@ -1,4 +1,2 @@
-//go:build e2e
-
-// Package e2e holds end-to-end tests that run against DynamoDB Local.
+// Package e2e tests the whole flow against DynamoDB Local. Run it with `make e2e`.
 package e2e
