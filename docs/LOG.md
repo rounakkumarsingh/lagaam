@@ -109,3 +109,6 @@ Confirmed by Rounak after verifying the address in ap-south-1. Deciding through 
 
 ## 2026-12-19: approved from the email link
 Rounak approved a real request from the emailed page, so both approval channels work.
+
+## 2026-12-19: DESIGN.md synced (differences to carry over to Rounak's copy)
+Rounak's edits applied: Should-have list, chunk-signed wording, video script, Plan intro, Day 3 and Day 4 checklists. Changed because the code wins: actions are named from the request, not generated; Cedar context is empty; no schema validation (parse only; `--policies` replaces the pack); endpoint table is hand-written; HMAC key from 1Password or keyring; `execute-api` is also never forwarded; no CloudWatch mirror; no policy-change diff; no change-set listing; ARN only for table deletion; fuzz targets differ (no aws-chunked decoder); repo layout; Claude Code wrote the core. The earlier "Changes made during the build" section also applies.

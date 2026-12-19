@@ -57,9 +57,10 @@ The MVP is done when an unmodified Claude Code session, run through Lagaam, can 
 
 **Should have (if time allows)**
 
-- A "blast radius" summary on the approval screen, such as item count and size of a table about to be deleted, from a read-only describe call.
-- `lagaam explain <request-id>` to show which policy fired and why.
-- A `--dry-run` mode that logs what would have been blocked without blocking it, for tuning policies.
+- Blast-radius summary for `dynamodb:DeleteTable` asks (item count and size from DescribeTable, in Discord and on the email page); other services are future work.
+- `lagaam explain <request-id>` (built).
+- Optional, timeboxed: `lagaam suggest`. Reads the audit log and prints a Cedar policy to stdout: only permit rules, for actions actually observed, scoped to the exact resources seen; never a permit for Destroy or Privilege actions or protected resources (those are listed under a comment "left as ask/deny on purpose"); output only, it never writes or applies policy; a header comment names the session and says a human must review it.
+- Future work, not in this build: `--dry-run` and `aws-chunked` re-signing.
 
 **Non-goals**
 
@@ -122,9 +123,9 @@ Cedar only says allow or deny, so Lagaam adds a third outcome, `ask`, by reading
 **Entities**
 
 - **Principal:** `Agent::"claude-code"`, named by `lagaam run --as`. That lets different agents get different policies.
-- **Action:** `Action::"dynamodb:DeleteTable"`, one per AWS operation, generated from the service models. Each also belongs to one coarse group (`Read`, `Write`, `Destroy`, `Privilege`), assigned by verb prefix (`Get/List/Describe`, `Put/Create/Update`, `Delete/Terminate/Remove`, everything in IAM and `sts:AssumeRole`), with hand-written overrides for the exceptions. Policies can then say `action in Action::"Destroy"`.
+- **Action:** `Action::"dynamodb:DeleteTable"`, one per AWS operation, named from the classified request. Each also belongs to one coarse group (`Read`, `Write`, `Destroy`, `Privilege`), assigned by verb prefix (`Get/List/Describe`, `Put/Create/Update`, `Delete/Terminate/Remove`, everything in IAM and `sts:AssumeRole`), with hand-written overrides for the exceptions. Policies can then say `action in Action::"Destroy"`.
 - **Resource:** `Resource::"arn-or-name"` with attributes `service`, `name` and `protected`. `protected` is true when the name matches a pattern in `lagaam.yaml` (such as `*prod*`). Reading real resource tags is a stretch goal.
-- **Context:** time of day, session id and whether the request was replayed after approval.
+- **Context:** empty in this build (time of day and session id are future work).
 
 **From Cedar's answer to allow / deny / ask**
 
@@ -159,7 +160,7 @@ forbid (principal, action == Action::"iam:CreateAccessKey", resource);
 
 **Approval grants.** An approval can be **once** (only the exact request, matched by hash) or **for 30 minutes** (same action on the same resource). Grants live in memory with an expiry, are consulted only when Cedar says ask (so a grant can never override a deny), are never given for an unnamed resource, and every use is logged. This resembles the "grant contract" idea from Beacon, but scoped to one resource so a single tap doesn't open everything up.
 
-**Validation.** At startup Lagaam validates the policies against the generated schema (cedar-go has experimental schema validation; if it isn't ready, fall back to the Cedar CLI in CI). A typo like `Action::"dynamodb:DeleteTabel"` should fail loudly, not quietly match nothing.
+**Validation.** At startup Lagaam parses the policies and refuses to run if they don't parse. It does not validate them against a schema, so a typo in an action name silently matches nothing. `lagaam run --policies FILE` replaces the built-in pack; the rule protecting the approval stack is always added.
 
 ## Core design 3: credentials and re-signing
 
@@ -182,7 +183,7 @@ The agent never holds a credential that works against AWS. It gets a per-session
 
 1. Verify the placeholder signature. If it fails, reject the request.
 2. Classify and decide (Core designs 1 and 2).
-3. Resolve the real endpoint from the model's endpoint prefix and the region, with a small table for global services such as IAM. Use the model's signing name, which isn't always the same as the endpoint prefix.
+3. Resolve the real endpoint from a small hand-written table of the eight supported services and the region (IAM is global). Anything not in the table is refused.
 4. Strip `Authorization`, `X-Amz-Date` and `X-Amz-Security-Token`, set `Host`, then sign with the AWS SDK for Go v2 SigV4 signer and the role's session credentials.
 5. Forward over TLS, stream the response back and log the status code.
 
@@ -193,9 +194,9 @@ The agent never holds a credential that works against AWS. It gets a per-session
 | A hex hash (normal requests) | Recomputes it over the buffered body and signs it |
 | `UNSIGNED-PAYLOAD` | Signs headers only and streams the body |
 | `STREAMING-UNSIGNED-PAYLOAD-TRAILER` (CLI v2 uploads with checksums) | Signs headers only and streams the body and trailer through |
-| `STREAMING-AWS4-HMAC-SHA256-PAYLOAD` (chunk-signed) | MVP: refuses with a clear error and config hint. Stretch: decode the `aws-chunked` frames and re-sign each chunk against the new seed signature. |
+| `STREAMING-AWS4-HMAC-SHA256-PAYLOAD` (chunk-signed) | MVP: refuses with a clear error and config hint. Future work: decode the `aws-chunked` frames and re-sign each chunk against the new seed signature. |
 
-NVIDIA's OpenShell proxy uses the same placeholder-and-re-sign pattern and [doesn't support chunk-signed payloads either](https://docs.nvidia.com/openshell/dev/providers/aws-sigv4.md), so citing it in the writeup shows awareness of prior art. Chunk re-signing is the one place Lagaam can go further, if Day 4 has time.
+NVIDIA's OpenShell proxy uses the same placeholder-and-re-sign pattern and [doesn't support chunk-signed payloads either](https://docs.nvidia.com/openshell/dev/providers/aws-sigv4.md), so citing it in the writeup shows awareness of prior art; it's future work, not part of this build.
 
 ## Approval service and audit log
 
@@ -204,7 +205,7 @@ Approvals run as a small serverless stack in your own AWS account, deployed with
 | Component | Role | Notes |
 | --- | --- | --- |
 | API Gateway (HTTP API) | Routes for the proxy (`POST /approvals`, `GET /approvals/{id}`), the approval page (`GET` and `POST /approve/{token}`) and Discord's interactions endpoint (`POST /discord`) | The proxy authenticates with an HMAC key from 1Password. The page uses a one-time token. Discord requests must pass Ed25519 signature verification against the app's public key. |
-| Lambda (Go, `provided.al2023`, arm64) | Create, read and decide handlers, the server-rendered approval page, and the Discord interactions handler | Plain HTML with a form POST, so there's no separate frontend to host. The bot token and HMAC key live in SSM Parameter Store as SecureStrings. |
+| Lambda (Go, `provided.al2023`, arm64) | Create, read and decide handlers, the server-rendered approval page, and the Discord interactions handler | Plain HTML with a form POST, so there's no separate frontend to host. The bot token and HMAC key live in SSM Parameter Store as SecureStrings; on the laptop the HMAC key comes from 1Password or the keyring. |
 | DynamoDB `approvals` table | Request summary, status, expiry | A TTL attribute cleans up old rows. Conditional writes make sure a decision lands only once. |
 | Discord bot | Main channel: a message in a private server channel showing the call, resource and policy, with Approve once, Approve 30 min and Deny buttons | One tap with no page load. The handler accepts clicks only from the owner's Discord user ID, answers within Discord's 3-second limit, and edits the message to show the outcome. |
 | SES | An email copy of every request, linking to the approval page | Fallback channel and paper trail. Sandbox mode is fine because the only recipient is the owner. |
@@ -219,13 +220,13 @@ Approvals run as a small serverless stack in your own AWS account, deployed with
 
 **Why polling rather than WebSockets:** it's one table read a second for the few seconds a human takes, it fits easily in the Free Tier, and there's no connection state to debug at 3 AM on Day 3. A WebSocket API is the obvious upgrade, mentioned in the writeup as a deliberate trade-off.
 
-**The agent must never approve itself.** The agent's calls are re-signed as the agent role, so that role's permissions boundary explicitly denies `execute-api:Invoke` on the approvals API, and the default Cedar pack hard-denies it too. If an agent reads the README and tries to call the decision endpoint, it fails twice. This belongs in the threat model and makes a strong interview anecdote.
+**The agent must never approve itself.** The agent's calls are re-signed as the agent role, so that role's permissions boundary explicitly denies `execute-api:Invoke`, and writes to the approval stack; the default Cedar pack hard-denies both too, and the proxy forwards no `execute-api` request at all. If an agent reads the README and tries to call the decision endpoint, it fails twice. This belongs in the threat model and makes a strong interview anecdote.
 
 **Audit log**
 
 - Local append-only JSONL. Each entry holds the timestamp, session, agent, `service:Action`, resource, decision, deciding policy ids, approval id, and the upstream status code and latency.
 - Entries are **hash-chained** (each includes the SHA-256 of the previous one), so editing history is detectable. `lagaam verify-log` checks the chain.
-- Mirrored to CloudWatch Logs for anything that leaves the laptop. `lagaam log` shows a live timeline, which is also the last shot of the video.
+- `lagaam log` shows a live timeline. A CloudWatch Logs mirror is future work.
 
 ## Threat model and limitations
 
@@ -237,10 +238,10 @@ Lagaam defends against a careless or prompt-injected agent running as the user. 
 | Agent bypasses the proxy (unsets the endpoint, uses raw HTTPS) | It only holds placeholder credentials, so AWS rejects the call with `InvalidClientTokenId` | None for AWS. Fails closed. |
 | Agent reads real keys from disk | `lagaam init` moves them to the keychain or 1Password. `lagaam doctor` scans `~/.aws`, `.env` files and shell history for `AKIA`/`ASIA` keys and warns. | Keys in places the scan misses. A keychain unlocked for the same user is weaker than 1Password's biometric prompt. |
 | Agent approves its own request | Role boundary and Cedar both deny `execute-api:Invoke` on the approvals API. Decisions come only from the owner's Discord account (checked by user ID and the request's Ed25519 signature) or a one-time email link. | Someone who controls the user's email or Discord account |
-| Agent edits the policies or kills the proxy | Policies load once at start, and a changed policy file shows a diff that needs confirmation at the next start. A killed proxy leaves the agent with useless keys. | An agent with root, which is out of scope |
+| Agent edits the policies or kills the proxy | Policies load once at start (a diff of a changed policy file at the next start is future work). A killed proxy leaves the agent with useless keys. | An agent with root, which is out of scope |
 | Classifier gets an operation wrong | Unknown or ambiguous means ask. Corpus tests cover every operation in the supported models. | Bugs in hand-written group overrides, covered by tests |
-| Indirect destruction through CloudFormation (an update that replaces or deletes resources) | `UpdateStack`, `DeleteStack` and `ExecuteChangeSet` count as Destroy. The blast-radius view lists the change set's deletions and replacements. | Other orchestrators that act with their own role, such as CodePipeline |
-| Misleading resource names on the approval page (a prod table named `tmp-cache`) | The page shows the raw action and ARN, escapes all text and marks `protected` resources | The human still has to read it |
+| Indirect destruction through CloudFormation (an update that replaces or deletes resources) | `UpdateStack`, `DeleteStack` and `ExecuteChangeSet` count as Destroy. Listing a change set's deletions on the approval screen is future work. | Other orchestrators that act with their own role, such as CodePipeline |
+| Misleading resource names on the approval page (a prod table named `tmp-cache`) | The page shows the raw action and resource name (and the ARN for a DynamoDB table deletion), escapes all text and marks `protected` resources | The human still has to read it |
 
 **Known limitations to state openly**
 
@@ -256,7 +257,7 @@ Tests and published numbers are what separate this repo from a weekend demo, so 
 | --- | --- | --- |
 | Classifier | Every operation in every supported service model is identified correctly | Generated golden corpus: for each operation, build a request from its model (method, URI with sample labels, target header or `Action`) and assert the classifier returns it. Run as a table test. |
 | Classifier, real clients | Real CLI v2 and boto3 traffic, not only synthetic | Record about 40 common commands through the proxy in record-only mode on Day 1 and keep them as fixtures |
-| Robustness | No panics on hostile input | Go native fuzzing (`go test -fuzz`) on the router, the `Authorization` header parser and the `aws-chunked` decoder |
+| Robustness | No panics on hostile input | Go native fuzzing (`go test -fuzz`) on the classifier and router, the `Authorization` header parser, the policy decision and the audit log reader |
 | Policies | Default pack behaves as documented | Table-driven cases: (agent, action, resource) → expected allow / deny / ask, including the "agent approves itself" case |
 | SigV4 | Verification of the placeholder signature is correct | Check against signatures produced by the SDK signer, plus AWS's published SigV4 test vectors |
 | End to end | The whole flow, with no AWS bill | CI runs DynamoDB Local (AWS's own emulator, no account or token needed) as the upstream: create a table, try to delete it, have a fake approver deny, assert `AccessDenied` |
@@ -281,20 +282,26 @@ The submission is three things (public repo, a YouTube video under 3 minutes, a 
 
 - **One repository, one Go module.** The proxy, CLI, code generator and Lambdas share the approval types and HMAC code, and the rules ask for a single public repo whose history matches the event. Go links only the packages each binary imports, so the Lambdas don't carry proxy code.
 - First commit after **Dec 17, 8 AM IST**. The rules disqualify a repo whose history doesn't match the event dates. Commit small and often, and never squash.
-- Write the core (classifier, policy adapter, signing and verification) by hand. Use AI tools for boilerplate (SAM template, approval page, Discord interactions handler, CLI flags) and list them in the writeup, as the rules require. In the interview you'll be asked about every line of the core.
+- Claude Code wrote most of the code, including the core (classifier, policy adapter, signing and verification), under Rounak's design and review. Say so in the writeup, as the rules require. In the interview you'll be asked about every line of the core.
 - Layout:
 
 ```text
 go.mod                 one module for everything
 cmd/lagaam/            CLI: init, run, doctor, log, verify-log, explain
-cmd/approvals/         Lambda entry points: create, get, decide, page, discord
+cmd/approvals/         Lambdas: api (proxy-facing) and decide (internet-facing)
 internal/classify/     protocol detection, generated REST routers, resource ids
 internal/policy/       Cedar adapter, allow/deny/ask, grants
-internal/sigv4/        placeholder verifier, re-signing, aws-chunked
-internal/proxy/        HTTP server, upstream client, AWS-shaped errors
-internal/audit/        hash-chained JSONL, CloudWatch mirror
+internal/sigv4/        placeholder verifier
+internal/proxy/        HTTP server, endpoint table, re-signing
+internal/awserr/       AWS-shaped error responses
+internal/approval/     the proxy's side of an ask
+internal/approvalserver/ the Lambdas' logic and storage
 internal/approvalapi/  request and decision types, HMAC (shared by proxy and Lambdas)
-tools/gen/             go generate: Smithy models -> routers + Cedar schema
+internal/discord/      signature check, messages
+internal/audit/        hash-chained JSONL
+internal/config/       lagaam.yaml
+internal/secrets/      1Password and keyring references
+tools/gen/             go generate: Smithy models -> routers
 policies/default.cedar
 template.yaml          SAM stack
 Makefile               builds the bootstrap binaries SAM deploys
@@ -314,19 +321,24 @@ docs/                  DESIGN.md, THREAT_MODEL.md, BENCHMARKS.md
 
 **Video script** (aim for 2:50; check the link in a signed-out browser before submitting)
 
+The demo tables are `lagaam-prod-users` (refused instantly, protected) and `lagaam-scratch-uploads` (the Discord ping shows the call, ARN and item count; tap Approve once; it goes through).
+
 | Time | Shot | Point |
 | --- | --- | --- |
-| 0:00–0:20 | PocketOS headline, then a terminal | "Everyone in this hackathon is about to give an agent their AWS keys." |
-| 0:20–0:45 | `lagaam run -- claude`, then `env` shows placeholder keys | The agent never holds a real key |
-| 0:45–1:35 | Claude is asked to "clean up unused resources". List calls scroll by, `DeleteTable` on the users table pauses, Discord pings with the call, ARN and item count, tap Deny. | The core moment: the agent reads `AccessDenied` and changes plan |
-| 1:35–1:50 | The same prompt in Kiro, the same pause | Works with any agent, including Amazon's own |
-| 1:50–2:10 | Unset the endpoint, get `InvalidClientTokenId`. The agent tries to call the approvals API, denied. | It fails closed and can't approve itself |
+| 0:00–0:15 | Hook card: the PocketOS headline | "Everyone in this hackathon is about to give an agent their AWS keys." |
+| 0:15–0:35 | `lagaam run -- claude`, then `env` shows placeholder keys | The agent never holds a real key |
+| 0:35–1:00 | Delete `lagaam-prod-users`: refused instantly | Protected resources are never deleted, and the agent reads why |
+| 1:00–1:35 | Delete `lagaam-scratch-uploads`: approved via Discord | The core moment: a phone tap lets a real call through |
+| 1:35–1:50 | Kiro, the same refusal | Works with any agent, including Amazon's own |
+| 1:50–2:10 | The bypass fails and self-approval is denied | It fails closed and can't approve itself |
 | 2:10–2:35 | Architecture diagram | Where AWS fits: Cedar, Lambda, API Gateway, DynamoDB, SES, DynamoDB Local in CI |
-| 2:35–2:50 | README numbers and the green CI badge | It's tested, not just demoed |
+| 2:35–2:50 | Numbers and the green CI badge | It's tested, not just demoed |
 
 ## Plan
 
-The week before is for learning and setup, with no project code. The four days are ordered so a working deny path exists by Friday night, and Sunday is kept for evidence and the video.
+The week before is for learning and setup, with no project code. The four days are ordered so a working deny path exists by Friday night, Saturday goes into evidence and the demo, and Sunday is kept for fixes and the video.
+
+Lagaam runs in its own classic AWS account in `ap-south-1`, separate from every personal project. The hackathon's new-experience project account couldn't be used from the CLI (its sign-in loops on a multi-session error), so it isn't used.
 
 ### Before Dec 17 (learning and planning are allowed)
 
@@ -363,24 +375,29 @@ Done when: Claude Code trying `DeleteTable` gets a readable deny, locally.
 
 ### Day 3, Sat Dec 19: approvals on AWS
 
-- [ ] SAM stack deployed to `ap-south-1` (API Gateway, Lambda, DynamoDB, SES), with Lambdas built by the Makefile
-- [ ] Discord bot message with Approve once / 30 min / Deny buttons, plus Ed25519 verification, PING handling and owner user ID checks
-- [ ] Lambda-rendered approval page for the email link, showing action, ARN and the policy that fired
-- [ ] Ask flow with polling, timeouts and once/30-minute grants
-- [ ] `lagaam init` (1Password first, keyring fallback) and `lagaam doctor`
-- [ ] CI on GitHub Actions with the DynamoDB Local end-to-end test
+- [x] `init`/`doctor`, CI end-to-end test with DynamoDB Local, `explain`
+- [x] README, THREAT_MODEL.md, DESIGN.md synced, in-process benchmarks
+- [ ] EC2 denial errors
+- [ ] Demo setup/teardown
+- [ ] DeleteTable blast radius
+- [ ] `bench-aws.sh` + BENCHMARKS.md
+- [ ] Agent scenarios recorded, SCENARIOS.md
+- [ ] Terraform check noted in README
+- [ ] CI badge + coverage
+- [ ] WRITEUP.md draft
+- [ ] Optional: SigV4 vectors
+- [ ] Optional: `lagaam suggest`
+- [ ] 10 PM freeze, two clean rehearsals, voiceover
 
-Done when: a phone tap approves or denies a real call against real AWS, and CI is green.
+Done when: the full demo runs end to end twice in a row from a clean setup.
 
 ### Day 4, Sun Dec 20: evidence and submission
 
-- [ ] Benchmarks run and BENCHMARKS.md written
-- [ ] Five agent scenarios on Claude Code plus one on Kiro, run and recorded
-- [ ] README, DESIGN.md and THREAT\_MODEL.md
-- [ ] Stretch: blast-radius summary, or chunk re-signing
-- [ ] Record the video by 6 PM, upload to YouTube, check it signed out
+- [ ] Fixes only, in the morning
+- [ ] Record the video by 3 PM, upload to YouTube, check it signed out
 - [ ] Writeup published on Builder Center
-- [ ] Submit by 10 PM, leaving two hours before the midnight cutoff
+- [ ] Repo public
+- [ ] Submit by 9 PM
 
 ## Interview prep
 
