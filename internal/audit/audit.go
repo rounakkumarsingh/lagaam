@@ -146,21 +146,25 @@ func lastHash(f *os.File) (string, error) {
 	if size == 0 {
 		return Genesis, nil
 	}
-	n := size
-	if n > maxLastLine {
-		n = maxLastLine
+	// Read backwards in growing windows: entries are a few hundred bytes, so the first
+	// window almost always holds the last line, however large the file is.
+	for window := int64(4096); ; window *= 4 {
+		n := min(window, size, maxLastLine)
+		buf := make([]byte, n)
+		if _, err := f.ReadAt(buf, size-n); err != nil && !errors.Is(err, io.EOF) {
+			return "", err
+		}
+		buf = bytes.TrimSuffix(buf, []byte("\n"))
+		if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
+			return hashLine(buf[i+1:]), nil
+		}
+		if n == size {
+			return hashLine(buf), nil
+		}
+		if n == maxLastLine {
+			return "", errors.New("last entry is larger than the 1 MiB limit")
+		}
 	}
-	buf := make([]byte, n)
-	if _, err := f.ReadAt(buf, size-n); err != nil && !errors.Is(err, io.EOF) {
-		return "", err
-	}
-	buf = bytes.TrimSuffix(buf, []byte("\n"))
-	if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
-		buf = buf[i+1:]
-	} else if size > maxLastLine {
-		return "", errors.New("last entry is larger than the 1 MiB limit")
-	}
-	return hashLine(buf), nil
 }
 
 func clip(e Entry) Entry {

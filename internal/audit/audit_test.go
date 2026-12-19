@@ -279,3 +279,33 @@ func FuzzVerify(f *testing.F) {
 		}
 	})
 }
+
+// Entries around and beyond the first read window must still chain.
+func TestAppendAfterLongEntries(t *testing.T) {
+	t.Parallel()
+	l, err := Open(filepath.Join(t.TempDir(), "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 16)
+	for i := range ids {
+		ids[i] = strings.Repeat("p", 256)
+	}
+	for i := range 6 {
+		e := Entry{Action: "a:B", Resource: strings.Repeat("r", 1024)}
+		if i%2 == 0 {
+			e.PolicyIDs = ids // a line of more than 4096 bytes
+		}
+		if err := l.Append(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := os.Open(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if rep, err := Verify(f); err != nil || rep.Entries != 6 {
+		t.Errorf("Verify = %+v, %v", rep, err)
+	}
+}

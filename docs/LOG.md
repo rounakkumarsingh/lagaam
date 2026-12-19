@@ -67,3 +67,6 @@ Decisions: an approval is keyed by a request hash, not the connection, because t
 
 ## 2026-12-19: end-to-end test and CI
 `make e2e` runs proxy, Cedar pack, broker and both approval handlers against DynamoDB Local in Docker: protected delete refused without asking, owner deny, timeout, approved delete really deletes, audit chain verifies. The Cedar adapter moved to `internal/proxy` so the test uses the same code as the CLI. CI now lints, tests, checks generated files, fuzzes 60 s per target, runs e2e and `sam validate`. Not yet run on GitHub.
+
+## 2026-12-19: benchmarks, threat model, README
+Classify plus decide is about 9 µs. Benchmarking found the audit append reading 1 MB of the log per entry (now 4 KB). The honest headline: fsync per entry costs 3-23 ms on btrfs and dominates the proxy. README, THREAT_MODEL.md and BENCHMARKS.md written.

@@ -1,9 +1,88 @@
 # Lagaam
 
-Lagaam is a local proxy between AI coding agents (Claude Code, Kiro, Cursor) and AWS.
-The agent holds placeholder credentials; every AWS API call is verified, classified,
-checked against Cedar policies (allow / deny / ask) and only then re-signed with real
-role credentials and forwarded.
+> Hand your AWS account to a coding agent without handing over the keys.
 
-Status: work in progress, built during WeMakeDevs x AWS Winter Hacks (Dec 17-20, 2026).
-See [docs/DESIGN.md](docs/DESIGN.md).
+Coding agents run `aws` commands with whatever credentials sit on your laptop, and a prompt
+saying "never touch prod" does not stop them. Lagaam is a single Go binary that sits between
+the agent and AWS:
+
+- the agent gets **placeholder credentials** that only work against the local proxy;
+- every AWS API call is identified and checked against **Cedar policies**: reads pass,
+  deletes and identity changes **wait until you approve them from your phone**, forbidden
+  calls are refused with an error the agent can understand;
+- every call lands in a **hash-chained audit log**.
+
+```text
+agent ──placeholder creds──▶ lagaam ──role creds, re-signed──▶ AWS
+                               │ verify · classify · Cedar · audit
+                               └── ask ──▶ API Gateway + Lambda + DynamoDB ──▶ Discord / email
+```
+
+## Quick start
+
+```bash
+make build
+scripts/iam-setup.sh --dry-run ACCOUNT_ID     # then without --dry-run
+./bin/lagaam run --role-arn arn:aws:iam::ACCOUNT_ID:role/lagaam-agent --protect '*prod*' -- claude
+```
+
+Without an approval service, calls that need approval are refused with a reason. To approve
+from your phone, deploy the stack: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## What the default policy does
+
+| Call | Result |
+| --- | --- |
+| Get, List, Describe | allowed |
+| Put, Create, Update on ordinary resources | allowed |
+| The same on a protected or unnamed resource | you are asked |
+| Delete, Terminate, stack updates | you are asked |
+| Delete on a protected resource | refused |
+| IAM and `sts:AssumeRole` | you are asked |
+| Creating access keys, touching Lagaam's own approval stack | refused |
+| Anything Lagaam cannot identify | you are asked |
+
+The pack is [policies/default.cedar](policies/default.cedar), plain Cedar. `@ask` on a
+`forbid` turns a deny into a question for you.
+
+## Services
+
+sts, dynamodb, s3, lambda, ec2, rds, iam, cloudformation. Anything else is refused.
+
+## The hard parts
+
+- **Which operation is this?** JSON and Query calls name it. S3 and Lambda do not, so their
+  routers are generated from AWS's Smithy models (213 routes), with required query and header
+  members breaking ties. A tie or no match is unknown, and unknown asks. Tested against every
+  modelled operation and against requests recorded from the AWS CLI and boto3.
+- **`ask` on top of Cedar**, which only says allow or deny.
+- **Re-signing.** The proxy verifies the placeholder signature with its own SigV4
+  implementation, then signs again with role credentials; S3 paths are signed as sent and
+  unsigned uploads stream through.
+- **Holding a call the client gives up on.** The CLI times out at 60 s; a human gets 120 s.
+  The retry joins the pending question.
+
+## Numbers
+
+Classify and decide: about 9 µs. Whole proxy without the network: about 65 µs, plus an
+`fsync` of 3-23 ms for the audit log on an SSD. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+## Limits
+
+Lagaam guards against mistakes, not against malware running as you. Read
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) before trusting it.
+
+## Development
+
+```bash
+make test lint fuzz   # unit tests with -race, golangci-lint, fuzz targets
+make e2e              # whole flow against DynamoDB Local (Docker), no AWS account
+make gen              # regenerate the REST routers
+```
+
+Design: [docs/DESIGN.md](docs/DESIGN.md). Working log: [docs/LOG.md](docs/LOG.md).
+
+## AI use
+
+Built during the event with Claude Code, which wrote the implementation, including the core
+packages, working from the design document and decisions recorded in the log.
