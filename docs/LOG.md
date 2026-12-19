@@ -139,3 +139,6 @@ Draft article with TODO markers for AWS latency, scenario results, Kiro and Terr
 
 ## 2026-12-19: published SigV4 vectors
 The AWS test suite (copied from smithy-rs, Apache 2.0) found a bug: the verifier sorted query parameters as joined `key=value`, putting `Param-3` before `Param`. It now sorts by key, then value. Ten vectors stay as recorded differences: six expect path normalisation (we refuse, fail closed), three write paths unencoded, one is inconsistent in the suite itself.
+
+## 2026-12-19: lagaam suggest
+Prints permit rules for one session (latest by default) from the audit log, scoped to exact resources; never Destroy, Privilege, protected, unclassified or unknown-resource writes. Refuses a log whose hash chain is broken, and quotes every logged name, since the agent chose it. The output is permits only and says to keep the default forbids.

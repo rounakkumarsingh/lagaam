@@ -386,7 +386,7 @@ Done when: Claude Code trying `DeleteTable` gets a readable deny, locally.
 - [x] CI badge + coverage
 - [x] WRITEUP.md draft
 - [x] Optional: SigV4 vectors
-- [ ] Optional: `lagaam suggest`
+- [x] Optional: `lagaam suggest`
 - [ ] 10 PM freeze, two clean rehearsals, voiceover
 
 Done when: the full demo runs end to end twice in a row from a clean setup.

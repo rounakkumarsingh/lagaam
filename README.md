@@ -55,6 +55,7 @@ and the Cedar policy that made it.
 The pack is [policies/default.cedar](policies/default.cedar), plain Cedar. `@ask` on a
 `forbid` turns a deny into a question for you. `lagaam run --policies FILE` replaces it with
 your own; the rule protecting the approval stack is always added.
+`lagaam suggest` prints permit rules for exactly what a session did, for you to review.
 
 Before a table deletion is approved you see its ARN, item count and size.
 

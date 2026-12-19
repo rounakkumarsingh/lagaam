@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	appconfig "github.com/rounakkumarsingh/lagaam/internal/config"
 )
 
 func main() {
@@ -31,6 +33,9 @@ func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "doctor":
 		home, _ := os.UserHomeDir() // an empty home is reported by the command
 		return doctorCommand(args[1:], home, os.Environ(), stdout, stderr)
+	case "suggest":
+		path, _ := appconfig.DefaultPath()
+		return suggestCommand(args[1:], path, stdout, stderr)
 	case "explain":
 		return explainCommand(args[1:], stdout, stderr)
 	case "verify-log":
@@ -52,8 +57,12 @@ func usage(w io.Writer) {
   lagaam log [--file PATH] [-n N] [-f] [--json]
   lagaam verify-log [--file PATH]
   lagaam explain [--file PATH] [--policies FILE] REQUEST_ID
+  lagaam suggest [--session ID] [--file PATH] [--config FILE] [--protect PATTERN]...
   lagaam init [--profile NAME] [--store op|keyring] [--vault NAME]
   lagaam doctor [--dir PROJECT]
+
+suggest: prints Cedar permit rules for what one session (default: the latest) did, for you
+to review. It changes nothing.
 
 init: moves the broker access key from ~/.aws into 1Password or the OS keyring.
 

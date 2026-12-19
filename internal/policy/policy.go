@@ -219,15 +219,11 @@ func (e *Engine) entities(c classify.Result, action, resource types.EntityUID) c
 
 // isProtected fails closed: an unknown (empty) name is protected, so writes to it ask.
 func (e *Engine) isProtected(name string) bool {
-	if name == "" {
-		return true
-	}
-	for _, p := range e.protected {
-		if globMatch(p, name) {
-			return true
-		}
-	}
-	return false
+	return name == "" || matchesAny(e.protected, name)
+}
+
+func matchesAny(patterns []string, name string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool { return globMatch(p, name) })
 }
 
 // Source returns the Cedar text of a policy, for explaining a past decision.
