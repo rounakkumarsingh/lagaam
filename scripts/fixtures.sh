@@ -92,7 +92,7 @@ EOF
 }
 
 # S3 and Lambda, reads and writes. Names do not exist; nothing here is forwarded (see above).
-# FIX_FILE and FIX_DIR are made by inner_cli. Lines are split on spaces, never eval'd.
+# FIX_FILE, FIX_ZIP and FIX_DIR are made by inner_cli. Lines are split on spaces, never eval'd.
 cli_commands_rest() {
   local b="$BUCKET" k="dir/key.txt" arn="arn:aws:lambda:ap-south-1:123456789012:function:$TABLE"
   cat <<EOF
@@ -141,8 +141,8 @@ lambda list-functions
 lambda get-function --function-name ${TABLE}
 lambda get-function-configuration --function-name ${TABLE}
 lambda invoke --function-name ${TABLE} --cli-binary-format raw-in-base64-out --payload e30= /dev/null
-lambda create-function --function-name ${TABLE} --runtime python3.12 --handler a.b --role arn:aws:iam::123456789012:role/lagaam-fixture --zip-file fileb://${FIX_FILE}
-lambda update-function-code --function-name ${TABLE} --zip-file fileb://${FIX_FILE}
+lambda create-function --function-name ${TABLE} --runtime python3.12 --handler a.b --role arn:aws:iam::123456789012:role/lagaam-fixture --zip-file fileb://${FIX_ZIP}
+lambda update-function-code --function-name ${TABLE} --zip-file fileb://${FIX_ZIP}
 lambda delete-function --function-name ${TABLE}
 lambda add-permission --function-name ${TABLE} --statement-id s1 --action lambda:InvokeFunction --principal s3.amazonaws.com
 lambda get-policy --function-name ${TABLE}
@@ -175,6 +175,9 @@ inner_cli() {
   FIX_DIR="$(mktemp -d)"
   FIX_FILE="$FIX_DIR/body.txt"
   printf 'lagaam fixture body\n' >"$FIX_FILE"
+  # The CLI rejects a --zip-file that is not a real archive before sending anything.
+  FIX_ZIP="$FIX_DIR/code.zip"
+  python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1], "w").writestr("a.py", "def b(e, c): pass\n")' "$FIX_ZIP"
   set -f # the command lines hold [ ] { } that must not be glob-expanded
   local total ok=0 failed=0 i=0 err rc
   total="$(cli_commands | wc -l | tr -d ' ')"
@@ -202,6 +205,7 @@ inner_cli() {
 SET="base"
 FIX_DIR="/nonexistent"
 FIX_FILE="/nonexistent/body.txt"
+FIX_ZIP="/nonexistent/code.zip"
 
 if [[ "${1:-}" == "--inner-cli" ]]; then
   SET="${2:-base}"
