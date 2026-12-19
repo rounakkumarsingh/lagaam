@@ -41,7 +41,7 @@ func (f *FileRecorder) Record(c Capture) error {
 	for {
 		f.next[prefix]++
 		path := filepath.Join(f.dir, fmt.Sprintf("%s-%03d.json", prefix, f.next[prefix]))
-		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the name is built by fileSafe
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
