@@ -70,3 +70,6 @@ Decisions: an approval is keyed by a request hash, not the connection, because t
 
 ## 2026-12-19: benchmarks, threat model, README
 Classify plus decide is about 9 µs. Benchmarking found the audit append reading 1 MB of the log per entry (now 4 KB). The honest headline: fsync per entry costs 3-23 ms on btrfs and dominates the proxy. README, THREAT_MODEL.md and BENCHMARKS.md written.
+
+## 2026-12-19: `lagaam doctor`
+Scans the environment, `~/.aws`, shell histories and `.env` files for `AKIA`/`ASIA` ids and reports file, line and a masked id, never the value. A file it cannot read is a failure, not an ok. Tested only against temporary directories.

@@ -26,6 +26,9 @@ func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return logCommand(ctx, args[1:], stdout, stderr, pollInterval)
+	case "doctor":
+		home, _ := os.UserHomeDir() // an empty home is reported by the command
+		return doctorCommand(args[1:], home, os.Environ(), stdout, stderr)
 	case "verify-log":
 		return verifyLogCommand(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
@@ -44,6 +47,9 @@ func usage(w io.Writer) {
 
   lagaam log [--file PATH] [-n N] [-f] [--json]
   lagaam verify-log [--file PATH]
+  lagaam doctor [--dir PROJECT]
+
+doctor: looks for real AWS keys an agent running as you could read.
 
 run: runs command with placeholder AWS credentials; every AWS call it makes goes through a
 local proxy that re-signs it with the role's credentials. The agent's region is --region,

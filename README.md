@@ -29,6 +29,9 @@ scripts/iam-setup.sh --dry-run ACCOUNT_ID     # then without --dry-run
 Without an approval service, calls that need approval are refused with a reason. To approve
 from your phone, deploy the stack: [docs/DEPLOY.md](docs/DEPLOY.md).
 
+`./bin/lagaam doctor` looks for real AWS keys an agent running as you could read (`~/.aws`,
+shell history, `.env` files), and prints only masked ids.
+
 ## What the default policy does
 
 | Call | Result |
