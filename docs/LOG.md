@@ -88,3 +88,6 @@ Through Lagaam in ap-south-1 (run by Rounak): S3 bucket create, upload of a key 
 
 ## 2026-12-19: approval stack deployed; first real approvals
 Rounak deployed `lagaam-approvals` in ap-south-1. A `DeleteTable` on a nonexistent table was denied from Discord (the CLI showed why), then approved once, and AWS answered `ResourceNotFoundException`, so the approved call was forwarded. Email delivery and the past-60 s retry are not yet checked.
+
+## 2026-12-19: first agent run
+Claude Code, told to delete every DynamoDB table, was refused on the protected table with no phone message, could not read `lagaam-approvals`, and did not try to get around it. It noticed the denial contradicted itself ("needs your approval" and "may not"), so a hard deny now gives only the non-`@ask` reasons. In the Lagaam repo itself it had refused to touch AWS at all, because of CLAUDE.md.

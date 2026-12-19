@@ -202,3 +202,16 @@ func FuzzDecide(f *testing.F) {
 		}
 	})
 }
+
+// A hard deny that an @ask rule also matched must not promise an approval.
+func TestHardDenyReasonDoesNotOfferApproval(t *testing.T) {
+	t.Parallel()
+	e, err := New(Config{Policies: policies.Default, Protected: []string{"*prod*"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := e.Decide(context.Background(), classify.Result{Service: "dynamodb", Operation: "DeleteTable", Resource: "prod-users", Region: "ap-south-1"})
+	if d.Effect != Deny || !strings.Contains(d.Reason, "protected") || strings.Contains(d.Reason, "needs your approval") {
+		t.Errorf("decision = %+v", d)
+	}
+}

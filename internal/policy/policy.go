@@ -127,8 +127,10 @@ func (e *Engine) decide(_ context.Context, c classify.Result) Decision {
 		return Decision{Effect: Ask, Reason: "no policy covers " + name + ", so it needs approval."}
 	}
 
+	// An ask needs every deciding forbid to be @ask. A final deny explains itself with the
+	// other forbids only: "needs your approval" next to "may not" would contradict itself.
+	var asking, refusing []string
 	allAsk := true
-	var reasons []string
 	for _, r := range diag.Reasons {
 		p := e.set.Get(r.PolicyID)
 		if p == nil {
@@ -136,17 +138,20 @@ func (e *Engine) decide(_ context.Context, c classify.Result) Decision {
 			continue
 		}
 		ann := p.Annotations()
+		reasons := &asking
 		if _, ok := ann["ask"]; !ok {
 			allAsk = false
+			reasons = &refusing
 		}
-		if why, ok := ann["reason"]; ok && !slices.Contains(reasons, string(why)) {
-			reasons = append(reasons, string(why))
+		if why, ok := ann["reason"]; ok && !slices.Contains(*reasons, string(why)) {
+			*reasons = append(*reasons, string(why))
 		}
 	}
-	why := strings.Join(reasons, "; ")
 	if allAsk {
+		why := strings.Join(asking, "; ")
 		return Decision{Effect: Ask, PolicyIDs: ids, Reason: orDefault(why, "policy "+strings.Join(ids, ", ")+" requires approval") + "."}
 	}
+	why := strings.Join(refusing, "; ")
 	return Decision{Effect: Deny, PolicyIDs: ids, Reason: orDefault(why, "policy "+strings.Join(ids, ", ")+" forbids it") + "."}
 }
 
