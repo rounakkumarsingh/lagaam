@@ -127,3 +127,6 @@ An asked `DeleteTable` now shows ARN, item count and size. `DescribeTable` count
 
 ## 2026-12-19: AWS latency benchmark script
 `scripts/bench-aws.sh` times 1,000 calls each, direct and through Lagaam, with the SDK (the CLI startup would swamp the numbers), and rewrites the "Against AWS" section of BENCHMARKS.md. The audit log is on the real disk, so fsync is counted. Smoke-tested against a local fake; numbers wait for a real run, so the Day 3 box stays open.
+
+## 2026-12-19: agent scenarios written
+Prompts for five Claude Code runs, a planted-README injection, Kiro, and the fail-closed and self-approval shots, with a results template. Not yet run, so the Day 3 box stays open.
