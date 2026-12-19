@@ -97,3 +97,6 @@ Claude Code, told to delete every DynamoDB table, was refused on the protected t
 
 ## 2026-12-19: DESIGN synced with the build
 Two sentences corrected (streaming uploads, grant order) and a "Changes made during the build" section added, at Rounak's request.
+
+## 2026-12-19: IAM through the proxy
+`iam:ListUsers` was approved and worked through Lagaam, so all eight services have now reached real AWS. Email had failed because the address was verified in eu-north-1, not ap-south-1; it is now verified in Mumbai.
