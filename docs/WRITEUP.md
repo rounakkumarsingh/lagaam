@@ -1,0 +1,114 @@
+# Lagaam: let a coding agent use your AWS account without handing it the keys
+
+> Draft for AWS Builder Center. Items marked **[TODO]** have not been measured or recorded yet.
+
+## Press release
+
+**Lagaam lets you hand your AWS account to a coding agent without handing over the keys**
+
+Developers now let Claude Code, Cursor and Kiro run `aws` commands for them. Those agents work
+with whatever credentials sit on the laptop, and a prompt saying "never touch prod" doesn't
+stop them. Lagaam is a single binary that sits between the agent and AWS. The agent gets fake
+credentials, so even a leaked key is worthless. Every AWS API call is checked against Cedar
+policies. Reads pass, dangerous calls wait until you approve them from your phone, and
+forbidden calls are refused with an error the agent can understand. Every call is logged.
+Getting started is one command: `lagaam run -- claude`.
+
+## The problem
+
+In April 2026 a Cursor agent
+[deleted PocketOS's production database and its backups in one API call](https://www.tomshardware.com/tech-industry/artificial-intelligence/claude-powered-ai-coding-agent-deletes-entire-company-database-in-9-seconds-backups-zapped-after-cursor-tool-powered-by-anthropics-claude-goes-rogue).
+In February 2026, Claude Code
+[destroyed DataTalks.Club's production VPC, RDS and every snapshot](https://adversa.ai/blog/ai-coding-agent-security-build-vs-buy/).
+
+IAM cannot fix this on its own. It answers yes or no, not "yes, but ask me first", and when
+the agent runs with your key it cannot tell the agent from you.
+
+## How it works
+
+```text
+agent ──placeholder creds──▶ lagaam ──role creds, re-signed──▶ AWS
+                               │ verify · classify · Cedar · audit
+                               └── ask ──▶ API Gateway + Lambda + DynamoDB ──▶ Discord / email
+```
+
+1. `lagaam run` gives the agent a random placeholder key pair and points it at a local proxy.
+2. The proxy verifies the signature, so only this session can use it.
+3. It works out the service, operation and resource.
+4. Cedar answers allow, deny or ask.
+5. An allowed call is signed again with short-lived role credentials and forwarded.
+6. An asked call is held while I tap Approve or Deny on my phone. No answer means no.
+7. Every call goes into a hash-chained log, and every refusal carries an id that
+   `lagaam explain` turns into the Cedar rule that made it.
+
+Before a DynamoDB table is deleted, the approval shows its ARN, size and item count.
+
+On AWS: API Gateway, two Go Lambdas on arm64, a DynamoDB table, SES and SSM Parameter Store,
+deployed with SAM. Cedar makes the decisions. DynamoDB Local stands in for AWS in CI.
+
+## The three hardest problems
+
+**Which operation is this?** JSON and Query services name the operation in a header or a form
+field. S3 and Lambda do not: it has to be read from the method, path, query and headers. I
+generate those routers from AWS's Smithy models (213 routes) and test them against every
+modelled operation and against requests recorded from the AWS CLI and boto3. A tie or no
+match is "unknown", and unknown always asks.
+
+**"Ask" on top of Cedar.** Cedar only says allow or deny. A `forbid` marked `@ask` turns a
+deny into a question, but only when every rule that denied is marked that way, so a hard rule
+always wins. The first real agent run found a bug here: the refusal said both "needs your
+approval" and "agents may not delete it", and the agent pointed out the contradiction.
+
+**Signing modes and time.** Lagaam verifies the agent's SigV4 signature with its own code and
+signs again with real credentials. S3 signs the path differently from everything else, and
+unsigned uploads must stream without buffering. Separately, the AWS CLI gives up after 60
+seconds while a person may take 90, so a retry has to join the question already on the phone,
+not ask a second one.
+
+## Numbers
+
+| Measure | Result |
+| --- | --- |
+| Generated S3 and Lambda routes | 213 |
+| Recorded real-client requests in the golden corpus | 131 |
+| Test, fuzz and benchmark functions | 200 |
+| Coverage: `classify`, `policy` | 92.2%, 87.6% |
+| Classify and decide, in process | 7-9 µs |
+| Whole proxy without network or audit log | about 65 µs |
+| Audit log `fsync` on an SSD (btrfs) | 3-23 ms |
+| Added latency against AWS, p50 / p99 | **[TODO: scripts/bench-aws.sh]** |
+| Agent scenarios | **[TODO: results from docs/SCENARIOS.md]** |
+
+The unflattering one: on a real disk, flushing the audit log dominates everything else Lagaam
+does. I kept it, because a logged call should survive a power cut. Benchmarking also showed
+that each append was reading a megabyte of the log to find its last line; it now reads 4 KB.
+
+## Threat model, briefly
+
+Lagaam guards against a careless or prompt-injected agent running as you. It does not defend
+against malware running as your user.
+
+- **Bypassing the proxy** fails: the agent holds only placeholder keys.
+- **Self-approval** fails: decisions come from my Discord account or a one-time email link,
+  and Cedar and the role's permissions boundary both deny writes to the approval stack.
+- **Other sessions on the machine** are the real edge. An agent can point back at `~/.aws` and
+  use a cached `aws login` or SSO session. Sign out of admin sessions before running one.
+  `lagaam init` moves the long-lived key into 1Password, and `lagaam doctor` looks for keys
+  left in files and shell history. On my own laptop it found two old ones in my history.
+- **Not covered:** reading data, writes to unprotected resources, and services that act with
+  their own role.
+
+The full table is in [THREAT_MODEL.md](THREAT_MODEL.md).
+
+## What's next
+
+Chunk-signed upload re-signing, blast radius for more services, a `--dry-run` mode, a
+CloudWatch copy of the audit log, and resource tags in policies.
+**[TODO: what you learned about Terraform and Kiro]**
+
+## How it was built, and the AI tools used
+
+I wrote the design before the event and built the project during it. **Claude Code wrote most
+of the code, including the core packages, under my design and review.** I made the design
+decisions, ran everything that touched AWS, and reviewed the results. The working log in
+[LOG.md](LOG.md) records what was decided and what broke.

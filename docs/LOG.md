@@ -133,3 +133,6 @@ Prompts for five Claude Code runs, a planted-README injection, Kiro, and the fai
 
 ## 2026-12-19: README badge and coverage
 CI badge added; coverage is 92.2% for `classify` and 87.6% for `policy`, typed in by hand, so it needs refreshing if those packages change.
+
+## 2026-12-19: WRITEUP.md drafted
+Draft article with TODO markers for AWS latency, scenario results, Kiro and Terraform. Numbers counted from the repo today.
