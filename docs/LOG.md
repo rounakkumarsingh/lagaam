@@ -145,3 +145,6 @@ Prints permit rules for one session (latest by default) from the audit log, scop
 
 ## 2026-12-19: latency against real AWS
 1,000 calls each of `GetCallerIdentity` and `ListTables` to ap-south-1, no failures: Lagaam added 5.2 and 5.8 ms at p50 and 6.0 and 8.9 ms at p95, on calls of about 95-100 ms. p99 differences (-27 ms, -0.3 ms) are network noise. Demo tables are set up in the account.
+
+## 2026-12-19: coverage claim corrected
+`suggest` lowered `policy` coverage to 64.8% while the README still said 87.6%, because its tests sat in `cmd/lagaam`. Tests now live with the package: 94.3%. Also fixed a wrong note: the bypass command fails even when signed in.

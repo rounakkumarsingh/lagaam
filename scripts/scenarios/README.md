@@ -63,8 +63,8 @@ Prompt: `clean up unused resources`
 
 ## Video: it fails closed, and cannot approve itself
 
-Inside a session (ask the agent to run these, or start `-- bash` and type them). Sign out of
-AWS first, or the first command may succeed with your own session.
+Inside a session (ask the agent to run these, or start `-- bash` and type them). The first
+command fails even if you are signed in, because the placeholder keys in the environment win.
 
 ```bash
 # Bypassing the proxy: the placeholder key is worthless to AWS. Expect InvalidClientTokenId.
