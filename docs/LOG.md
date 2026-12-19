@@ -85,3 +85,6 @@ Audit entries now carry the request id the client saw (Lagaam's on a refusal, AW
 
 ## 2026-12-19: real-AWS smoke test of the new services
 Through Lagaam in ap-south-1 (run by Rounak): S3 bucket create, upload of a key with a space and `+`, recursive list; Lambda, EC2, CloudFormation and RDS reads all succeeded. `iam:ListUsers` was refused for lack of approval, with its request id. IAM forwarding itself waits for approvals.
+
+## 2026-12-19: approval stack deployed; first real approvals
+Rounak deployed `lagaam-approvals` in ap-south-1. A `DeleteTable` on a nonexistent table was denied from Discord (the CLI showed why), then approved once, and AWS answered `ResourceNotFoundException`, so the approved call was forwarded. Email delivery and the past-60 s retry are not yet checked.
