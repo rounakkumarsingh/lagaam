@@ -82,3 +82,6 @@ Moves the broker key into 1Password (JSON template on stdin, never argv) or the 
 
 ## 2026-12-19: `lagaam explain`
 Audit entries now carry the request id the client saw (Lagaam's on a refusal, AWS's on a forwarded call), denials name `lagaam explain <id>`, and explain prints the Cedar statements that decided it. It reads this binary's pack, so an id from an older pack may show different text. Also: `init` now backs up before touching `lagaam.yaml`.
+
+## 2026-12-19: real-AWS smoke test of the new services
+Through Lagaam in ap-south-1 (run by Rounak): S3 bucket create, upload of a key with a space and `+`, recursive list; Lambda, EC2, CloudFormation and RDS reads all succeeded. `iam:ListUsers` was refused for lack of approval, with its request id. IAM forwarding itself waits for approvals.
