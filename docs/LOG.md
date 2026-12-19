@@ -142,3 +142,6 @@ The AWS test suite (copied from smithy-rs, Apache 2.0) found a bug: the verifier
 
 ## 2026-12-19: lagaam suggest
 Prints permit rules for one session (latest by default) from the audit log, scoped to exact resources; never Destroy, Privilege, protected, unclassified or unknown-resource writes. Refuses a log whose hash chain is broken, and quotes every logged name, since the agent chose it. The output is permits only and says to keep the default forbids.
+
+## 2026-12-19: latency against real AWS
+1,000 calls each of `GetCallerIdentity` and `ListTables` to ap-south-1, no failures: Lagaam added 5.2 and 5.8 ms at p50 and 6.0 and 8.9 ms at p95, on calls of about 95-100 ms. p99 differences (-27 ms, -0.3 ms) are network noise. Demo tables are set up in the account.

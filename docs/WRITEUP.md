@@ -80,8 +80,11 @@ so `Param-3` came before `Param`. My own tests had all passed.
 | Classify and decide, in process | 7-9 µs |
 | Whole proxy without network or audit log | about 65 µs |
 | Audit log `fsync` on an SSD (btrfs) | 3-23 ms |
-| Added latency against AWS, p50 / p99 | **[TODO: scripts/bench-aws.sh]** |
+| Added latency against AWS (1,000 calls each), p50 / p95 | 5-6 ms / 6-9 ms, on calls taking about 95-100 ms |
 | Agent scenarios | **[TODO: results from docs/SCENARIOS.md]** |
+
+At p99 the network varies more than Lagaam adds: one call came out 27 ms faster through the
+proxy, which is noise, not a speed-up.
 
 The unflattering one: on a real disk, flushing the audit log dominates everything else Lagaam
 does. I kept it, because a logged call should survive a power cut. Benchmarking also showed

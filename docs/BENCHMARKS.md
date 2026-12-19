@@ -32,7 +32,22 @@ find the last line (about 900 KB allocated, 640 µs on tmpfs). It now reads 4 KB
 
 ## Against AWS
 
-Not yet measured as a benchmark. Informal calls through Lagaam to `ap-south-1` took
-60-270 ms after the first, and 630-890 ms for the first call of a session (cold TLS). The
-planned measurement is 1,000 `sts:GetCallerIdentity` and `dynamodb:ListTables` calls direct
-and through Lagaam, reported as p50 and p99.
+Measured 2026-12-19 15:21 IST at commit 972b93f by scripts/bench-aws.sh, from the laptop to ap-south-1: sequential
+calls with the AWS SDK for Go on warm connections.
+
+| Call | Path | Calls | Failed | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- | --- | --- |
+| sts:GetCallerIdentity | direct | 1000 | 0 | 94.9 ms | 148.1 ms | 290.7 ms |
+| sts:GetCallerIdentity | through Lagaam | 1000 | 0 | 100.1 ms | 154.1 ms | 263.5 ms |
+| dynamodb:ListTables | direct | 1000 | 0 | 96.4 ms | 131.5 ms | 213.4 ms |
+| dynamodb:ListTables | through Lagaam | 1000 | 0 | 102.1 ms | 140.4 ms | 213.1 ms |
+
+**Difference between the two paths** (through minus direct, percentile by percentile):
+
+- sts:GetCallerIdentity: p50 +5.2 ms, p95 +6.0 ms, p99 -27.2 ms
+- dynamodb:ListTables: p50 +5.8 ms, p95 +8.9 ms, p99 -0.3 ms
+
+What to keep in mind: the Lagaam path includes verifying, classifying, the Cedar decision,
+re-signing and an fsync of the audit log on a real disk. The direct calls use the admin
+profile and the Lagaam calls the agent role, so AWS evaluates different policies for them.
+The two runs happen one after the other, so network weather is part of the difference.
