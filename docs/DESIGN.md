@@ -111,7 +111,7 @@ JSON and Query are a header or form lookup. REST is the real problem: the operat
 
 This is a good interview story: it's a router problem with a correctness proof, tested against every operation in the models (see Testing).
 
-**Step 4: pull out resource identifiers.** The same models mark which input members are bound to the URI, header or body. The classifier extracts the identifying ones, such as `TableName`, `DBInstanceIdentifier`, `Bucket`/`Key` or `FunctionName`, and passes them to Cedar as the resource. It reads only small bodies (JSON and Query, capped at 1 MB). Large S3 bodies are never buffered, because the path already identifies the operation.
+**Step 4: pull out resource identifiers.** The same models mark which input members are bound to the URI, header or body. The classifier extracts the identifying ones, such as `TableName`, `DBInstanceIdentifier`, `Bucket`/`Key` or `FunctionName`, and passes them to Cedar as the resource. It reads only small bodies (JSON and Query, capped at 1 MB). Unsigned and trailer-signed S3 uploads are streamed, never buffered, because the path already identifies the operation; an S3 or Lambda body covered by the signature is buffered, up to 16 MB, so the signature can be checked.
 
 **S3 addressing.** With a custom endpoint, clients may try virtual-hosted URLs (`bucket.localhost`). `lagaam run` writes a temporary AWS config for the agent with path-style addressing so the bucket always appears in the path. Verify this with both the CLI v2 and boto3 on Day 1.
 
@@ -157,7 +157,7 @@ forbid (principal, action in Action::"Privilege", resource);
 forbid (principal, action == Action::"iam:CreateAccessKey", resource);
 ```
 
-**Approval grants.** An approval can be **once** (only the exact request, matched by hash) or **for 30 minutes** (same action on the same resource). Grants live in the local store with an expiry, are checked before Cedar, and every use is logged. This resembles the "grant contract" idea from Beacon, but scoped to one resource so a single tap doesn't open everything up.
+**Approval grants.** An approval can be **once** (only the exact request, matched by hash) or **for 30 minutes** (same action on the same resource). Grants live in memory with an expiry, are consulted only when Cedar says ask (so a grant can never override a deny), are never given for an unnamed resource, and every use is logged. This resembles the "grant contract" idea from Beacon, but scoped to one resource so a single tap doesn't open everything up.
 
 **Validation.** At startup Lagaam validates the policies against the generated schema (cedar-go has experimental schema validation; if it isn't ready, fall back to the Cedar CLI in CI). A typo like `Action::"dynamodb:DeleteTabel"` should fail loudly, not quietly match nothing.
 
@@ -423,6 +423,19 @@ Settle the first three before Dec 17. The rest get answered on Day 1.
 - [ ] Does Kiro make its AWS calls through the `aws` CLI or an SDK that reads the endpoint variables?
 - [ ] Does `sam build` handle Go Lambdas from one `go.mod` at the repo root? The Makefile build method is the safe route; confirm on Day 3.
 - [ ] Optional: email contact@wemakedevs.org to confirm that a design doc written before the event counts as planning. The rules say it does, and they encourage questions before the clock starts.
+
+## Changes made during the build
+
+- **Grants are consulted after Cedar**, not before, and only for an `ask`.
+- **Signed S3 and Lambda bodies are buffered** up to 16 MB. Chunk-signed uploads are refused.
+- **Policy groups follow risk as well as the verb.** Multipart upload and copy are writes. Permission changes, function URLs and S3 versioning changes are Privilege. S3 lifecycle, DynamoDB TTL and CloudFormation updates are Destroy.
+- **One rule beyond the pack described above:** no writes to anything named `*lagaam-approvals*`.
+- **No approval stack configured means refuse**, with a reason.
+- **A final deny gives only the reason that makes it final**, without mentioning approval.
+- **Denials carry a request id** that `lagaam explain` looks up in the audit log.
+- **The broker key is named in `lagaam.yaml`** (`broker:` with two secret references). With it set, `run` reads nothing from `~/.aws`.
+- **Upstream endpoints are a hand-written table** for the eight services.
+- **The audit log is flushed on every entry**, which dominates the proxy's latency (see BENCHMARKS.md).
 
 ## Sources
 

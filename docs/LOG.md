@@ -94,3 +94,6 @@ Claude Code, told to delete every DynamoDB table, was refused on the protected t
 
 ## 2026-12-19: function URLs and versioning ask (Rounak's pick)
 `lambda:Create/UpdateFunctionUrlConfig` and `s3:PutBucketVersioning` are Privilege, so they ask even on protected resources. CI was green on GitHub at the `explain` commit, including e2e and `sam validate`. No approval email has arrived yet.
+
+## 2026-12-19: DESIGN synced with the build
+Two sentences corrected (streaming uploads, grant order) and a "Changes made during the build" section added, at Rounak's request.

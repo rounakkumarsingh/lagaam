@@ -56,7 +56,8 @@ The pack is [policies/default.cedar](policies/default.cedar), plain Cedar. `@ask
 
 sts, dynamodb, s3, lambda, ec2, rds, iam, cloudformation. Anything else is refused. Against real
 AWS, sts, dynamodb, s3, lambda, ec2, rds and cloudformation calls have been forwarded; iam
-forwarding is so far tested only against a fake upstream.
+forwarding is so far tested only against a fake upstream. Approvals have been exercised from
+Discord; the email fallback has not delivered a message yet.
 
 ## The hard parts
 
