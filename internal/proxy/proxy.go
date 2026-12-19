@@ -292,7 +292,11 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 			awserr.AccessDenied(p, fmt.Sprintf("Lagaam: %s needs human approval%s, and no approval service is configured.", action, why)).Write(w)
 			return
 		}
-		res := s.cfg.Approver.Approve(ctx, s.approvalRequest(r, body, streaming, res, d))
+		ask := s.approvalRequest(r, body, streaming, res, d)
+		if action == "dynamodb:DeleteTable" {
+			s.blastRadius(ctx, auth.Region, res.Resource, &ask.Request)
+		}
+		res := s.cfg.Approver.Approve(ctx, ask)
 		o.approval = res.ApprovalID
 		if res.Outcome != approval.Approved {
 			s.refuseApproval(ctx, w, p, o, action, res.Outcome)

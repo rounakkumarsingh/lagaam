@@ -164,6 +164,11 @@ func describe(r approvalapi.Request) string {
 	b.WriteString("An agent wants to run:\n```\n")
 	fmt.Fprintf(&b, "action:   %s\nresource: %s\nregion:   %s\nagent:    %s\nsession:  %s\n",
 		clean(r.Action, 100), resource, clean(r.Region, 30), clean(r.Agent, 64), clean(r.Session, 64))
+	for _, row := range [][2]string{{"arn", r.ARN}, {"items", r.ItemCount}, {"size", r.SizeBytes}} {
+		if row[1] != "" {
+			fmt.Fprintf(&b, "%-9s %s\n", row[0]+":", clean(row[1], 200))
+		}
+	}
 	if r.Detail != "" {
 		fmt.Fprintf(&b, "request:  %s\n", clean(r.Detail, 300))
 	}

@@ -37,6 +37,12 @@ type Request struct {
 	Reason    string   `json:"reason,omitempty"`
 	PolicyIDs []string `json:"policy_ids,omitempty"`
 	Protected bool     `json:"protected,omitempty"`
+
+	// Blast radius, filled for a DynamoDB table deletion only. "unknown" when Lagaam could
+	// not find out.
+	ARN       string `json:"arn,omitempty"`
+	ItemCount string `json:"item_count,omitempty"`
+	SizeBytes string `json:"size_bytes,omitempty"`
 }
 
 // Created answers a new approval.

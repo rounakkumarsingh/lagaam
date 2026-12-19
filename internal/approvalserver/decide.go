@@ -125,6 +125,9 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <dt>Action</dt><dd>{{.Action}}</dd>
 <dt>Resource</dt><dd>{{if .Resource}}{{.Resource}}{{else}}(unknown){{end}}</dd>
 <dt>Region</dt><dd>{{.Region}}</dd>
+{{if .ARN}}<dt>ARN</dt><dd>{{.ARN}}</dd>{{end}}
+{{if .ItemCount}}<dt>Items</dt><dd>{{.ItemCount}}</dd>{{end}}
+{{if .SizeBytes}}<dt>Size</dt><dd>{{.SizeBytes}}</dd>{{end}}
 <dt>Agent</dt><dd>{{.Agent}} (session {{.Session}})</dd>
 {{if .Detail}}<dt>Request</dt><dd>{{.Detail}}</dd>{{end}}
 {{if .Reason}}<dt>Why it asks</dt><dd>{{.Reason}}</dd>{{end}}

@@ -349,3 +349,16 @@ func TestDescribeNeutralisesResourceNames(t *testing.T) {
 		t.Errorf("unsafe description: %q", got)
 	}
 }
+
+func TestDescribeShowsBlastRadius(t *testing.T) {
+	t.Parallel()
+	got := describe(approvalapi.Request{Action: "dynamodb:DeleteTable", Resource: "t", ARN: "arn:aws:dynamodb:r:1:table/t", ItemCount: "5", SizeBytes: "unknown"})
+	for _, want := range []string{"arn:      arn:aws:dynamodb:r:1:table/t", "items:    5", "size:     unknown"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("message lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(describe(approvalapi.Request{Action: "s3:DeleteBucket"}), "items:") {
+		t.Error("items shown for a call without a blast radius")
+	}
+}

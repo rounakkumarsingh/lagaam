@@ -18,15 +18,16 @@ func (f approverFunc) Approve(_ context.Context, r approval.Request) approval.Re
 
 func TestAskWithApprover(t *testing.T) {
 	t.Parallel()
+	// upstream counts the two reads for the blast radius, plus the deletion when approved.
 	tests := []struct {
 		outcome, decision, message string
 		status, upstream           int
 	}{
-		{approval.Approved, "approved", "", 200, 1},
-		{approval.Denied, "owner-denied", "the owner denied it", 403, 0},
-		{approval.TimedOut, "timeout", "nobody answered", 403, 0},
-		{approval.Unavailable, "unavailable", "could not be reached", 403, 0},
-		{"something-new", "unavailable", "was not approved", 403, 0},
+		{approval.Approved, "approved", "", 200, 3},
+		{approval.Denied, "owner-denied", "the owner denied it", 403, 2},
+		{approval.TimedOut, "timeout", "nobody answered", 403, 2},
+		{approval.Unavailable, "unavailable", "could not be reached", 403, 2},
+		{"something-new", "unavailable", "was not approved", 403, 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.outcome, func(t *testing.T) {

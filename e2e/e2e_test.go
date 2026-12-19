@@ -246,6 +246,13 @@ func TestDeleteTableNeedsTheOwner(t *testing.T) {
 		t.Fatalf("unanswered delete = %v", err)
 	}
 
+	for _, id := range []string{"a", "b", "c"} {
+		if _, err := s.direct.PutItem(ctx, &dynamodb.PutItemInput{TableName: &name,
+			Item: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	s3 := newStack(t)
 	s3.phone.verdicts = []string{discord.VerbOnce}
 	if _, err := s3.client.DeleteTable(ctx, &dynamodb.DeleteTableInput{TableName: &name}); err != nil {
@@ -254,7 +261,8 @@ func TestDeleteTableNeedsTheOwner(t *testing.T) {
 	if s3.exists(t, name) {
 		t.Error("the table is still there after an approved delete")
 	}
-	if len(s3.phone.messages) != 1 || !strings.Contains(s3.phone.messages[0], name) {
+	if len(s3.phone.messages) != 1 || !strings.Contains(s3.phone.messages[0], name) ||
+		!strings.Contains(s3.phone.messages[0], "items:    3") || !strings.Contains(s3.phone.messages[0], "arn:aws:dynamodb") {
 		t.Errorf("message = %v", s3.phone.messages)
 	}
 

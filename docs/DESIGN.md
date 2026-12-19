@@ -379,7 +379,7 @@ Done when: Claude Code trying `DeleteTable` gets a readable deny, locally.
 - [x] README, THREAT_MODEL.md, DESIGN.md synced, in-process benchmarks
 - [x] EC2 denial errors
 - [x] Demo setup/teardown
-- [ ] DeleteTable blast radius
+- [x] DeleteTable blast radius
 - [ ] `bench-aws.sh` + BENCHMARKS.md
 - [ ] Agent scenarios recorded, SCENARIOS.md
 - [ ] Terraform check noted in README
