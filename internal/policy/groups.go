@@ -50,6 +50,12 @@ var groupOverrides = map[string]string{
 	"lambda:PutResourcePolicy":         GroupPrivilege,
 	"dynamodb:PutResourcePolicy":       GroupPrivilege,
 
+	// A function URL can expose a function to the internet. Suspending versioning means
+	// later overwrites and deletes can no longer be undone.
+	"lambda:CreateFunctionUrlConfig": GroupPrivilege,
+	"lambda:UpdateFunctionUrlConfig": GroupPrivilege,
+	"s3:PutBucketVersioning":         GroupPrivilege,
+
 	// Writes by verb that make AWS delete data later.
 	"s3:PutBucketLifecycleConfiguration": GroupDestroy,
 	"dynamodb:UpdateTimeToLive":          GroupDestroy,

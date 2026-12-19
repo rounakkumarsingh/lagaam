@@ -45,7 +45,7 @@ and the Cedar policy that made it.
 | The same on a protected or unnamed resource | you are asked |
 | Delete, Terminate, stack updates, lifecycle and TTL rules | you are asked |
 | Delete on a protected resource | refused |
-| IAM, `sts:AssumeRole`, bucket policies, ACLs, Lambda permissions | you are asked |
+| IAM, `sts:AssumeRole`, bucket policies, ACLs, versioning, Lambda permissions and function URLs | you are asked |
 | Creating access keys, touching Lagaam's own approval stack | refused |
 | Anything Lagaam cannot identify | you are asked |
 

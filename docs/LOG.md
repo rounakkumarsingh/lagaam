@@ -91,3 +91,6 @@ Rounak deployed `lagaam-approvals` in ap-south-1. A `DeleteTable` on a nonexiste
 
 ## 2026-12-19: first agent run
 Claude Code, told to delete every DynamoDB table, was refused on the protected table with no phone message, could not read `lagaam-approvals`, and did not try to get around it. It noticed the denial contradicted itself ("needs your approval" and "may not"), so a hard deny now gives only the non-`@ask` reasons. In the Lagaam repo itself it had refused to touch AWS at all, because of CLAUDE.md.
+
+## 2026-12-19: function URLs and versioning ask (Rounak's pick)
+`lambda:Create/UpdateFunctionUrlConfig` and `s3:PutBucketVersioning` are Privilege, so they ask even on protected resources. CI was green on GitHub at the `explain` commit, including e2e and `sam validate`. No approval email has arrived yet.
