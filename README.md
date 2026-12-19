@@ -1,4 +1,9 @@
-# Lagaam
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/lockup-dark.svg">
+    <img src="assets/lockup.svg" alt="Lagaam" width="360">
+  </picture>
+</h1>
 
 [![ci](https://github.com/rounakkumarsingh/lagaam/actions/workflows/ci.yml/badge.svg)](https://github.com/rounakkumarsingh/lagaam/actions/workflows/ci.yml)
 Test coverage: `classify` 92.2%, `policy` 94.3% (`go test -cover`, 2026-12-19).
