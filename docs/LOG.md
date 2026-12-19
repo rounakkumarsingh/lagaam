@@ -54,3 +54,7 @@ Re-recorded (CLI 56, boto3 24): every fixture classifies as expected, including 
 ## 2026-12-19: forwarding for all the must-have services
 `DefaultResolver` now covers sts, dynamodb, s3, lambda, ec2, rds, cloudformation and iam (global: signed for us-east-1 even though the agent signs ap-south-1). Anything else, execute-api included, is refused. S3 re-signs with path double-encoding off.
 S3 `UNSIGNED-PAYLOAD` and trailer uploads stream through unbuffered; signed-hash S3 and Lambda bodies are buffered up to 16 MB (the CLI's multipart parts are 8 MB). Chunk-signed payloads stay refused. Fixed on the way: a `Connection: x-amz-copy-source` header could have made the forwarded request a different operation from the classified one. Not yet run against real AWS.
+
+## 2026-12-19: approval broker and the two Lambdas
+`internal/approval` (proxy side), `internal/approvalserver` + `cmd/approvals/{api,decide}`, `internal/discord`, `internal/approvalapi` (HMAC over timestamp, method, path, body hash). Tested in process end to end with a real Ed25519 key.
+Decisions: an approval is keyed by a request hash, not the connection, because the CLI times out at 60 s and retries while the human has 120 s; one-off approvals pass exactly one call. Window grants are in memory, never for an unknown resource, and consulted only after Cedar says ask (DESIGN says "before Cedar"; after means a grant can never lift a hard deny). The email page decides on POST only.
