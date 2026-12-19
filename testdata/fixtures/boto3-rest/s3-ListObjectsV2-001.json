@@ -1,0 +1,28 @@
+{
+  "method": "GET",
+  "path": "/lagaam-fixture-nonexistent",
+  "query": "list-type=2\u0026prefix=dir%2F\u0026delimiter=%2F\u0026encoding-type=url",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "571bca5c-b42d-4a12-97f2-0d52eba40961"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1; max=2"
+    ],
+    "User-Agent": [
+      "Boto3/1.45.2 md/Botocore#1.45.2 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.13.12 md/pyimpl#CPython m/a,E,N,c,g cfg/retry-mode#standard Botocore/1.45.2"
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "ListObjectsV2",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-xml",
+  "body_length": 0
+}

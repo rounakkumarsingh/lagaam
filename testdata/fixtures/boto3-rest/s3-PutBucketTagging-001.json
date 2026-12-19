@@ -1,0 +1,37 @@
+{
+  "method": "PUT",
+  "path": "/lagaam-fixture-nonexistent",
+  "query": "tagging",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "11bd8c10-20db-420e-9f38-2eeae65b6458"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1; max=2"
+    ],
+    "Content-Length": [
+      "123"
+    ],
+    "User-Agent": [
+      "Boto3/1.45.2 md/Botocore#1.45.2 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.13.12 md/pyimpl#CPython m/a,U,E,N,c,g cfg/retry-mode#standard Botocore/1.45.2"
+    ],
+    "X-Amz-Checksum-Crc32": [
+      "Mr5yoA=="
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ],
+    "X-Amz-Sdk-Checksum-Algorithm": [
+      "CRC32"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "PutBucketTagging",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-xml",
+  "body_length": 123
+}

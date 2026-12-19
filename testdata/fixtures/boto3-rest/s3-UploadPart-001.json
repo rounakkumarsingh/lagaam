@@ -1,0 +1,34 @@
+{
+  "method": "PUT",
+  "path": "/lagaam-fixture-nonexistent/dir/key.txt",
+  "query": "uploadId=uid\u0026partNumber=1",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "552fe8c1-c271-480c-9fb2-7425e06c62cd"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1; max=2"
+    ],
+    "Content-Length": [
+      "19"
+    ],
+    "Expect": [
+      "100-continue"
+    ],
+    "User-Agent": [
+      "Boto3/1.45.2 md/Botocore#1.45.2 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.13.12 md/pyimpl#CPython m/a,E,N,c,g cfg/retry-mode#standard Botocore/1.45.2"
+    ],
+    "X-Amz-Content-Sha256": [
+      "\u003csha256\u003e"
+    ]
+  },
+  "service": "s3",
+  "region": "ap-south-1",
+  "operation": "UploadPart",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-xml",
+  "body_length": 19
+}

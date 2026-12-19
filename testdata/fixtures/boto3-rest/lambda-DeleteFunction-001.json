@@ -1,0 +1,27 @@
+{
+  "method": "DELETE",
+  "path": "/2015-03-31/functions/lagaam-fixture-nonexistent",
+  "headers": {
+    "Accept-Encoding": [
+      "identity"
+    ],
+    "Amz-Sdk-Invocation-Id": [
+      "07c62f94-09f1-4f09-9ae0-f201e53d42a3"
+    ],
+    "Amz-Sdk-Request": [
+      "attempt=1; max=2"
+    ],
+    "Content-Length": [
+      "0"
+    ],
+    "User-Agent": [
+      "Boto3/1.45.2 md/Botocore#1.45.2 ua/2.1 os/linux#7.3.6-17-omarchy md/arch#x86_64 lang/python#3.13.12 md/pyimpl#CPython m/N,c,E,a cfg/retry-mode#standard Botocore/1.45.2"
+    ]
+  },
+  "service": "lambda",
+  "region": "ap-south-1",
+  "operation": "DeleteFunction",
+  "resource": "lagaam-fixture-nonexistent",
+  "protocol": "rest-json",
+  "body_length": 0
+}
