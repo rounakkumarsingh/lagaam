@@ -13,7 +13,6 @@ import (
 
 	"github.com/rounakkumarsingh/lagaam/internal/audit"
 	"github.com/rounakkumarsingh/lagaam/internal/policy"
-	"github.com/rounakkumarsingh/lagaam/policies"
 )
 
 // findEntry returns the last audit entry with the given request id.
@@ -55,6 +54,7 @@ func explainCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("explain", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	file := flags.String("file", "", "audit log to search (default: the standard location)")
+	policyFile := flags.String("policies", "", "the policy file that session ran with, if not the built-in pack")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -62,7 +62,7 @@ func explainCommand(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if flags.NArg() != 1 || flags.Arg(0) == "" {
-		fmt.Fprintln(stderr, "lagaam explain: usage: lagaam explain [--file PATH] REQUEST_ID")
+		fmt.Fprintln(stderr, "lagaam explain: usage: lagaam explain [--file PATH] [--policies FILE] REQUEST_ID")
 		return 2
 	}
 	fail := func(err error) int {
@@ -116,11 +116,15 @@ func explainCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	engine, err := policy.New(policy.Config{Policies: policies.Default})
+	cfg, err := policyConfig(*policyFile)
 	if err != nil {
 		return fail(err)
 	}
-	fmt.Fprintln(stdout, "\nPolicies that decided it (from this binary's policy pack):")
+	engine, err := policy.New(cfg)
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Fprintln(stdout, "\nPolicies that decided it (from this binary's pack, or --policies):")
 	for _, id := range e.PolicyIDs {
 		source, ok := engine.Source(id)
 		if !ok {

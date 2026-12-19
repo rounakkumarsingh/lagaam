@@ -51,7 +51,18 @@ type Config struct {
 	Policies  []byte   // Cedar policy text
 	Protected []string // resource-name patterns (* wildcard) that make a resource protected
 	Principal string   // Agent entity id; DefaultPrincipal if empty
+	Guard     bool     // add the approval-stack rule, for a pack the user wrote
 }
+
+// guardID names the rule added to a user's pack. A forbid beats every permit, so no pack can
+// let the agent rewrite the thing that approves it.
+const (
+	guardID   = cedar.PolicyID("lagaam-approvals-guard")
+	guardRule = `@reason("agents may not change Lagaam's own approval stack")
+forbid (principal, action, resource)
+when { resource.name like "*lagaam-approvals*" }
+unless { action in Action::"Read" };`
+)
 
 // Engine evaluates classified requests against a Cedar policy set. It is safe for
 // concurrent use: the policy set is never modified after New.
@@ -66,6 +77,15 @@ func New(cfg Config) (*Engine, error) {
 	set, err := cedar.NewPolicySetFromBytes("policies.cedar", cfg.Policies)
 	if err != nil {
 		return nil, fmt.Errorf("parse Cedar policies: %w", err)
+	}
+	if cfg.Guard {
+		var guard cedar.Policy
+		if err := guard.UnmarshalCedar([]byte(guardRule)); err != nil {
+			return nil, fmt.Errorf("parse the built-in guard rule: %w", err)
+		}
+		if !set.Add(guardID, &guard) {
+			return nil, fmt.Errorf("a policy is already named %q", guardID)
+		}
 	}
 	id := cfg.Principal
 	if id == "" {

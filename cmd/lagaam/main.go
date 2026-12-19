@@ -47,11 +47,11 @@ func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 func usage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
-  lagaam run --role-arn ARN [--region REGION] [--as NAME] [--protect PATTERN]... [--config FILE] [--record DIR] [--verbose] -- command [args...]
+  lagaam run [--policies FILE] --role-arn ARN [--region REGION] [--as NAME] [--protect PATTERN]... [--config FILE] [--record DIR] [--verbose] -- command [args...]
 
   lagaam log [--file PATH] [-n N] [-f] [--json]
   lagaam verify-log [--file PATH]
-  lagaam explain [--file PATH] REQUEST_ID
+  lagaam explain [--file PATH] [--policies FILE] REQUEST_ID
   lagaam init [--profile NAME] [--store op|keyring] [--vault NAME]
   lagaam doctor [--dir PROJECT]
 

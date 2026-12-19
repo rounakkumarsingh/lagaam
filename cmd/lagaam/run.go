@@ -65,6 +65,7 @@ func runCommand(args []string, d deps) int {
 	principal := fs.String("as", "", "agent name Cedar policies see as the principal (default \""+policy.DefaultPrincipal+"\")")
 	var protect patternList
 	fs.Var(&protect, "protect", "resource-name pattern to protect, * is a wildcard (repeatable), e.g. --protect '*prod*'")
+	policyFile := fs.String("policies", "", "Cedar policy file to use instead of the built-in pack")
 	auditLog := fs.String("audit-log", d.auditPath, "audit log file (default: $XDG_STATE_HOME/lagaam/audit.jsonl)")
 	recordDir := fs.String("record", "", "write sanitized request fixtures to this directory")
 	configFile := fs.String("config", "", "configuration file (default: $XDG_CONFIG_HOME/lagaam/lagaam.yaml)")
@@ -144,7 +145,7 @@ func runCommand(args []string, d deps) int {
 		level = slog.LevelInfo
 	}
 	logger := slog.New(slog.NewTextHandler(d.stderr, &slog.HandlerOptions{Level: level}))
-	pol, err := newCedarPolicy(*principal, protected)
+	pol, err := newCedarPolicy(*principal, protected, *policyFile)
 	if err != nil {
 		return fail(d, err)
 	}
@@ -212,7 +213,11 @@ func runCommand(args []string, d deps) int {
 
 	endpoint := "http://" + ln.Addr().String()
 	fmt.Fprintf(d.stderr, "lagaam: session %s, proxy on %s, re-signing as %s\n", sessionID, ln.Addr(), *roleARN)
-	fmt.Fprintf(d.stderr, "lagaam: default policy pack, %d protected pattern(s)\n", len(protected))
+	pack := "default policy pack"
+	if *policyFile != "" {
+		pack = "policies from " + plain(*policyFile)
+	}
+	fmt.Fprintf(d.stderr, "lagaam: %s, %d protected pattern(s)\n", pack, len(protected))
 
 	cmd := exec.Command(command[0], command[1:]...) //nolint:gosec,noctx // the user's command, which outlives any request context
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.stdin, d.stdout, d.stderr

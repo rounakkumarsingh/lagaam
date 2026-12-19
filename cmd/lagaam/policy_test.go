@@ -23,7 +23,7 @@ import (
 
 func TestCedarPolicyAdapter(t *testing.T) {
 	t.Parallel()
-	p, err := newCedarPolicy("", []string{"*prod*"})
+	p, err := newCedarPolicy("", []string{"*prod*"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestNewCedarPolicyValidation(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := newCedarPolicy(tc.as, tc.protect); (err == nil) != tc.ok {
+			if _, err := newCedarPolicy(tc.as, tc.protect, ""); (err == nil) != tc.ok {
 				t.Errorf("err = %v, want ok=%v", err, tc.ok)
 			}
 		})
@@ -210,5 +210,37 @@ func TestRunRejectsBadPolicyFlags(t *testing.T) {
 		deps{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &stderr, environ: baseEnv(), loadCreds: fakeLoader})
 	if got != 1 || !strings.Contains(stderr.String(), "--as") {
 		t.Errorf("exit = %d, stderr = %q, want 1 mentioning --as", got, stderr.String())
+	}
+}
+
+func TestCustomPolicies(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	open := filepath.Join(dir, "open.cedar")
+	write(t, open, "permit (principal, action, resource);\n")
+	bad := filepath.Join(dir, "bad.cedar")
+	write(t, bad, "permit (principal, action, resource)\n") // no semicolon
+
+	for _, path := range []string{bad, filepath.Join(dir, "missing.cedar")} {
+		if _, err := newCedarPolicy("", nil, path); err == nil {
+			t.Errorf("%s was accepted", path)
+		}
+	}
+	p, err := newCedarPolicy("", nil, open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decide := func(op, name string) proxy.Effect {
+		return p.Decide(context.Background(), classify.Result{Service: "dynamodb", Operation: op, Resource: name, Region: "ap-south-1"}).Effect
+	}
+	if got := decide("DeleteTable", "users"); got != proxy.Allow {
+		t.Errorf("the custom pack was not used: %v", got)
+	}
+	// However open the pack, the approval stack stays untouchable.
+	if got := decide("DeleteTable", "lagaam-approvals"); got != proxy.Deny {
+		t.Errorf("approval stack: %v, want deny", got)
+	}
+	if got := decide("DescribeTable", "lagaam-approvals"); got != proxy.Allow {
+		t.Errorf("reading the approval stack: %v, want allow", got)
 	}
 }
