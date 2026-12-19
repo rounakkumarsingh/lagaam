@@ -39,9 +39,9 @@ shell history, `.env` files), and prints only masked ids.
 | Get, List, Describe | allowed |
 | Put, Create, Update on ordinary resources | allowed |
 | The same on a protected or unnamed resource | you are asked |
-| Delete, Terminate, stack updates | you are asked |
+| Delete, Terminate, stack updates, lifecycle and TTL rules | you are asked |
 | Delete on a protected resource | refused |
-| IAM and `sts:AssumeRole` | you are asked |
+| IAM, `sts:AssumeRole`, bucket policies, ACLs, Lambda permissions | you are asked |
 | Creating access keys, touching Lagaam's own approval stack | refused |
 | Anything Lagaam cannot identify | you are asked |
 

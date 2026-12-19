@@ -318,3 +318,8 @@ func segRank(s seg) int {
 		return 2
 	}
 }
+
+// HasRoute reports whether the generated router knows the operation of a REST service.
+func HasRoute(service, operation string) bool {
+	return slices.ContainsFunc(restRoutes[service], func(r route) bool { return r.Operation == operation })
+}

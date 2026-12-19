@@ -73,3 +73,6 @@ Classify plus decide is about 9 µs. Benchmarking found the audit append reading
 
 ## 2026-12-19: `lagaam doctor`
 Scans the environment, `~/.aws`, shell histories and `.env` files for `AKIA`/`ASIA` ids and reports file, line and a masked id, never the value. A file it cannot read is a failure, not an ok. Tested only against temporary directories.
+
+## 2026-12-19: group overrides (Rounak's picks)
+Multipart and copy are ordinary writes. Permission changes (bucket policy, ACLs, public access block, Lambda and resource policies) are Privilege; S3 lifecycle and DynamoDB TTL are Destroy. A test checks every S3/Lambda override names a real operation. Audit fsync stays per entry.

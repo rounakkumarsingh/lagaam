@@ -31,6 +31,29 @@ var groupOverrides = map[string]string{
 	"cloudformation:UpdateStackInstances": GroupDestroy,
 	"cloudformation:ExecuteChangeSet":     GroupDestroy,
 
+	// Copies and multipart uploads are ordinary writes, like PutObject. (CreateMultipartUpload
+	// already is one by its verb.)
+	"s3:CopyObject":              GroupWrite,
+	"s3:UploadPart":              GroupWrite,
+	"s3:UploadPartCopy":          GroupWrite,
+	"s3:CompleteMultipartUpload": GroupWrite,
+	"s3:AbortMultipartUpload":    GroupWrite,
+
+	// Writes by verb that change who can reach a resource.
+	"s3:PutBucketPolicy":               GroupPrivilege,
+	"s3:PutBucketAcl":                  GroupPrivilege,
+	"s3:PutObjectAcl":                  GroupPrivilege,
+	"s3:PutPublicAccessBlock":          GroupPrivilege,
+	"s3:PutBucketOwnershipControls":    GroupPrivilege,
+	"lambda:AddPermission":             GroupPrivilege,
+	"lambda:AddLayerVersionPermission": GroupPrivilege,
+	"lambda:PutResourcePolicy":         GroupPrivilege,
+	"dynamodb:PutResourcePolicy":       GroupPrivilege,
+
+	// Writes by verb that make AWS delete data later.
+	"s3:PutBucketLifecycleConfiguration": GroupDestroy,
+	"dynamodb:UpdateTimeToLive":          GroupDestroy,
+
 	// Reads by name, but it writes execution state.
 	"lambda:CheckpointDurableExecution": GroupWrite,
 }

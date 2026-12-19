@@ -29,8 +29,8 @@ user, and this page says where the edges are.
   by name pattern; resource tags are not read.
 - **Indirect destruction.** A service that acts with its own role (CodePipeline, a Lambda you
   let the agent update and invoke, lifecycle rules, TTL settings) is outside what a
-  per-call check can see. CloudFormation updates and change sets count as destructive;
-  S3 lifecycle and DynamoDB TTL changes are ordinary writes today.
+  per-call check can see. CloudFormation updates, change sets, S3 lifecycle rules and
+  DynamoDB TTL changes count as destructive.
 - **Unnamed resources.** Where Lagaam cannot name the target (EC2 instance ids, many ARNs),
   writes ask and deletes are refused outright.
 - **Chunk-signed uploads** (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`) are refused.

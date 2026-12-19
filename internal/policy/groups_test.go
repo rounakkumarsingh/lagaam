@@ -1,6 +1,11 @@
 package policy
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/rounakkumarsingh/lagaam/internal/classify"
+)
 
 func TestGroup(t *testing.T) {
 	t.Parallel()
@@ -21,6 +26,16 @@ func TestGroup(t *testing.T) {
 		{"cloudformation", "DeleteStack", GroupDestroy},
 		{"cloudformation", "CreateStack", GroupWrite},
 		{"lambda", "CheckpointDurableExecution", GroupWrite},
+		{"s3", "CopyObject", GroupWrite},
+		{"s3", "UploadPart", GroupWrite},
+		{"s3", "CreateMultipartUpload", GroupWrite},
+		{"s3", "CompleteMultipartUpload", GroupWrite},
+		{"s3", "PutBucketPolicy", GroupPrivilege},
+		{"s3", "PutBucketAcl", GroupPrivilege},
+		{"lambda", "AddPermission", GroupPrivilege},
+		{"s3", "PutBucketLifecycleConfiguration", GroupDestroy},
+		{"dynamodb", "UpdateTimeToLive", GroupDestroy},
+		{"s3", "PutObject", GroupWrite},
 		{"dynamodb", "DeleteItem", GroupDestroy},
 		{"dynamodb", "DeleteTable", GroupDestroy},
 		{"dynamodb", "BatchWriteItem", GroupDestroy},
@@ -47,5 +62,19 @@ func TestGroup(t *testing.T) {
 				t.Errorf("Group(%q, %q) = %q, want %q", tt.service, tt.op, got, tt.want)
 			}
 		})
+	}
+}
+
+// Every S3 and Lambda name in the override table must exist in the generated routes: a typo
+// would silently leave the operation in its old group.
+func TestOverridesNameRealOperations(t *testing.T) {
+	t.Parallel()
+	for key := range groupOverrides {
+		service, op, _ := strings.Cut(key, ":")
+		if service == "s3" || service == "lambda" {
+			if !classify.HasRoute(service, op) {
+				t.Errorf("override %q is not an operation in the model", key)
+			}
+		}
 	}
 }
