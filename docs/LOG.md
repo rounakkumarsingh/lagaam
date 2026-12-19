@@ -106,3 +106,6 @@ Confirmed by Rounak after verifying the address in ap-south-1. Deciding through 
 
 ## 2026-12-19: broker key rotated and off disk
 `lagaam doctor` found the key in `~/.aws/credentials` and two older ones in fish history. After rotation and `lagaam init` (1Password, first real `op` run), `run` assumed the role with nothing from `~/.aws`, and `doctor` reports ok. CI passed on the pushed tip.
+
+## 2026-12-19: approved from the email link
+Rounak approved a real request from the emailed page, so both approval channels work.
