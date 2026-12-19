@@ -59,7 +59,7 @@ func TestAskWithApprover(t *testing.T) {
 				t.Error("the request body reached the approval request")
 			}
 			e := a.last(t)
-			if e.Decision != tt.decision || e.ApprovalID != "ap9" || e.Forwarded != (tt.upstream == 1) {
+			if e.Decision != tt.decision || e.ApprovalID != "ap9" || e.Forwarded != (tt.upstream == 3) {
 				t.Errorf("audit entry = %+v", e)
 			}
 		})
