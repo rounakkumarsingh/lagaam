@@ -103,3 +103,6 @@ Two sentences corrected (streaming uploads, grant order) and a "Changes made dur
 
 ## 2026-12-19: approval email delivered
 Confirmed by Rounak after verifying the address in ap-south-1. Deciding through the emailed link has not been reported yet.
+
+## 2026-12-19: broker key rotated and off disk
+`lagaam doctor` found the key in `~/.aws/credentials` and two older ones in fish history. After rotation and `lagaam init` (1Password, first real `op` run), `run` assumed the role with nothing from `~/.aws`, and `doctor` reports ok. CI passed on the pushed tip.
