@@ -20,6 +20,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 
+	"github.com/rounakkumarsingh/lagaam/internal/approval"
 	"github.com/rounakkumarsingh/lagaam/internal/audit"
 	"github.com/rounakkumarsingh/lagaam/internal/awserr"
 	"github.com/rounakkumarsingh/lagaam/internal/classify"
@@ -47,6 +48,11 @@ type Auditor interface {
 // Classifier identifies the service, region and operation of a verified request.
 type Classifier func(req *http.Request, body []byte, auth sigv4.Authorization) classify.Result
 
+// Approver holds a call while a human decides. *approval.Broker implements it.
+type Approver interface {
+	Approve(ctx context.Context, r approval.Request) approval.Result
+}
+
 // Config holds everything a Server needs. Zero values for the optional fields select the
 // production behaviour.
 type Config struct {
@@ -64,6 +70,7 @@ type Config struct {
 	Signer    Signer            // default: AWS SDK v4 signer
 	Transport http.RoundTripper // default: NewTransport()
 	Recorder  Recorder          // optional: sanitized request capture
+	Approver  Approver          // optional: without it, calls that need approval are refused
 	Audit     Auditor           // optional: if set, every request is logged, and once a write fails every later request is refused
 	Session   string            // session id for audit entries
 	Agent     string            // agent (Cedar principal) name for audit entries
@@ -150,6 +157,7 @@ type outcome struct {
 	res       classify.Result
 	decision  string
 	policyIDs []string
+	approval  string
 	forwarded bool // the request was sent to AWS
 }
 
@@ -268,13 +276,22 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 	case Allow:
 		o.decision = "allow"
 	case Ask:
-		o.decision = "ask"
-		why := ""
-		if r := strings.TrimRight(d.Reason, ". "); r != "" {
-			why = " (" + r + ")"
+		if s.cfg.Approver == nil {
+			o.decision = "ask"
+			why := ""
+			if r := strings.TrimRight(d.Reason, ". "); r != "" {
+				why = " (" + r + ")"
+			}
+			awserr.AccessDenied(p, fmt.Sprintf("Lagaam: %s needs human approval%s, and no approval service is configured.", action, why)).Write(w)
+			return
 		}
-		awserr.AccessDenied(p, fmt.Sprintf("Lagaam: %s needs human approval%s, and approval is not available in this build.", action, why)).Write(w)
-		return
+		res := s.cfg.Approver.Approve(ctx, s.approvalRequest(r, body, streaming, res, d))
+		o.approval = res.ApprovalID
+		if res.Outcome != approval.Approved {
+			s.refuseApproval(ctx, w, p, o, action, res.Outcome)
+			return
+		}
+		o.decision = "approved"
 	default:
 		o.decision = "deny"
 		awserr.AccessDenied(p, fmt.Sprintf("Lagaam denied %s. %s", action, d.Reason)).Write(w)
@@ -327,17 +344,18 @@ func (s *Server) audit(start time.Time, o *outcome, status int) {
 		return
 	}
 	err := s.cfg.Audit.Append(audit.Entry{
-		Time:      start,
-		Session:   s.cfg.Session,
-		Agent:     s.cfg.Agent,
-		Action:    o.res.Service + ":" + o.res.Operation,
-		Region:    o.res.Region,
-		Resource:  o.res.Resource,
-		Decision:  o.decision,
-		PolicyIDs: o.policyIDs,
-		Forwarded: o.forwarded,
-		Status:    status,
-		LatencyMS: time.Since(start).Milliseconds(),
+		Time:       start,
+		Session:    s.cfg.Session,
+		Agent:      s.cfg.Agent,
+		Action:     o.res.Service + ":" + o.res.Operation,
+		Region:     o.res.Region,
+		Resource:   o.res.Resource,
+		Decision:   o.decision,
+		PolicyIDs:  o.policyIDs,
+		ApprovalID: o.approval,
+		Forwarded:  o.forwarded,
+		Status:     status,
+		LatencyMS:  time.Since(start).Milliseconds(),
 	})
 	if err != nil {
 		s.auditBroken.Store(true)

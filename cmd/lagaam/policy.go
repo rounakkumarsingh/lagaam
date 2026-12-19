@@ -22,7 +22,7 @@ func (c cedarPolicy) Decide(ctx context.Context, r classify.Result) proxy.Decisi
 	case policy.Allow:
 		return proxy.Decision{Effect: proxy.Allow, Reason: d.Reason, PolicyIDs: d.PolicyIDs}
 	case policy.Ask:
-		return proxy.Decision{Effect: proxy.Ask, Reason: d.Reason, PolicyIDs: d.PolicyIDs}
+		return proxy.Decision{Effect: proxy.Ask, Reason: d.Reason, PolicyIDs: d.PolicyIDs, Protected: d.Protected}
 	default:
 		return proxy.Decision{Effect: proxy.Deny, Reason: d.Reason, PolicyIDs: d.PolicyIDs}
 	}

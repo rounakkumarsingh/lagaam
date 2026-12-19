@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/rounakkumarsingh/lagaam/internal/audit"
 	"github.com/rounakkumarsingh/lagaam/internal/classify"
@@ -36,6 +37,19 @@ func (m *memAudit) all() []audit.Entry {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]audit.Entry(nil), m.entries...)
+}
+
+// last waits for the entry: it is appended after the response has been written.
+func (m *memAudit) last(t *testing.T) audit.Entry {
+	t.Helper()
+	for range 500 {
+		if e := m.all(); len(e) > 0 {
+			return e[len(e)-1]
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatal("no audit entry")
+	return audit.Entry{}
 }
 
 func withAudit(a Auditor) func(*Config) {

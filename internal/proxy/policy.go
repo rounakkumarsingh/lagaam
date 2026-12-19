@@ -9,8 +9,8 @@ import (
 // Effect is the outcome of a policy decision.
 type Effect int
 
-// Policy effects. Ask means "hold until a human approves"; the approval flow does not exist
-// yet, so the proxy treats Ask as a denial that says so.
+// Policy effects. Ask means "hold until a human approves"; without an Approver it is a
+// denial that says so.
 const (
 	Deny Effect = iota // zero value: a forgotten field fails closed
 	Allow
@@ -22,6 +22,7 @@ type Decision struct {
 	Effect    Effect
 	Reason    string
 	PolicyIDs []string // the policies that decided, for the audit log
+	Protected bool     // the resource matched a protected pattern
 }
 
 // Policy decides whether a classified request may go upstream.

@@ -61,3 +61,6 @@ Decisions: an approval is keyed by a request hash, not the connection, because t
 
 ## 2026-12-19: SAM stack, and closing a self-approval hole
 `template.yaml` + `make lambda`. Surprise while writing it: the agent role has `dynamodb:*` and `UpdateItem` is an ordinary Write, so an agent could have marked its own approval "approved" in the table (or replaced the decide Lambda). Now two layers deny writes to anything named `lagaam-approvals`: a hard forbid in the default pack (one rule beyond DESIGN) and an explicit deny in the role boundary. The agent role also gained read-only actions for lambda, ec2, rds, iam and cloudformation.
+
+## 2026-12-19: approvals wired into `lagaam run`
+`ask` now holds the call: `lagaam.yaml` (`protect`, `approvals.url`, `approvals.hmac_key` as `op://` or `keyring:`) is read from the user config dir or `--config` only, never the working directory. A configured but unusable approval service stops the run before the agent starts. Refusals tell the agent not to retry. Audit decisions: `approved`, `owner-denied`, `timeout`, `unavailable`, `canceled`.

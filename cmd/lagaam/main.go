@@ -40,7 +40,7 @@ func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 func usage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
-  lagaam run --role-arn ARN [--region REGION] [--as NAME] [--protect PATTERN]... [--record DIR] [--verbose] -- command [args...]
+  lagaam run --role-arn ARN [--region REGION] [--as NAME] [--protect PATTERN]... [--config FILE] [--record DIR] [--verbose] -- command [args...]
 
   lagaam log [--file PATH] [-n N] [-f] [--json]
   lagaam verify-log [--file PATH]
@@ -50,7 +50,8 @@ local proxy that re-signs it with the role's credentials. The agent's region is 
 else your AWS configuration, else ap-south-1.
 
 Every call is checked against the default Cedar policy pack: reads and ordinary writes
-pass, deletes and identity changes need approval (not available yet, so they are refused
-with a reason), and protected or forbidden calls are always refused.
+pass, deletes and identity changes are held until you approve them (or refused with a
+reason if no approval service is configured in lagaam.yaml), and protected or forbidden
+calls are always refused.
 `)
 }

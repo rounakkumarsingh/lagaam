@@ -40,6 +40,7 @@ type Decision struct {
 	Effect    Effect
 	Reason    string
 	PolicyIDs []string
+	Protected bool // the resource matched a protected pattern, or could not be determined
 }
 
 // DefaultPrincipal is the principal id used when Config.Principal is empty.
@@ -86,7 +87,14 @@ func New(cfg Config) (*Engine, error) {
 //
 // Any evaluation error in any policy denies, even if the rest allowed: Cedar skips a policy
 // that errors, so an erroring forbid would otherwise silently stop forbidding.
-func (e *Engine) Decide(_ context.Context, c classify.Result) Decision {
+func (e *Engine) Decide(ctx context.Context, c classify.Result) Decision {
+	d := e.decide(ctx, c)
+	// Only a named resource is reported as protected: "unknown" is already shown as such.
+	d.Protected = c.Resource != "" && e.isProtected(c.Resource)
+	return d
+}
+
+func (e *Engine) decide(_ context.Context, c classify.Result) Decision {
 	action := actionUID(c)
 	resource := cedar.NewEntityUID("Resource", cedar.String(resourceID(c)))
 	entities := e.entities(c, action, resource)

@@ -411,7 +411,7 @@ func TestRejections(t *testing.T) {
 				return h.signed(t, sp)
 			}},
 		{name: "policy asks with a reason", status: 403, wantCode: "AccessDeniedException",
-			wantMsg: "needs human approval (deleting needs your approval), and approval is not available",
+			wantMsg: "needs human approval (deleting needs your approval), and no approval service is configured",
 			mutate: func(c *Config) {
 				c.Policy = policyFunc(func(classify.Result) Decision {
 					return Decision{Effect: Ask, Reason: "deleting needs your approval."}

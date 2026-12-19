@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -20,9 +21,13 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
+	"github.com/rounakkumarsingh/lagaam/internal/approval"
+	"github.com/rounakkumarsingh/lagaam/internal/approvalapi"
 	"github.com/rounakkumarsingh/lagaam/internal/audit"
+	appconfig "github.com/rounakkumarsingh/lagaam/internal/config"
 	"github.com/rounakkumarsingh/lagaam/internal/policy"
 	"github.com/rounakkumarsingh/lagaam/internal/proxy"
+	"github.com/rounakkumarsingh/lagaam/internal/secrets"
 )
 
 // credentialLoader returns the provider the proxy re-signs with and the region the agent will
@@ -35,6 +40,8 @@ type deps struct {
 	stdout, stderr io.Writer
 	environ        []string
 	auditPath      string // "" disables the audit log (tests); realDeps sets the standard path
+	configPath     string // "" reads no configuration (tests); realDeps sets the standard path
+	secret         func(ctx context.Context, ref string) (string, error)
 	loadCreds      credentialLoader
 	transport      http.RoundTripper // nil: the real AWS transport; tests inject a fake
 }
@@ -42,6 +49,8 @@ type deps struct {
 func realDeps(stdin io.Reader, stdout, stderr io.Writer) deps {
 	d := deps{stdin: stdin, stdout: stdout, stderr: stderr, environ: os.Environ(), loadCreds: loadAWSCredentials}
 	d.auditPath, _ = audit.DefaultPath() // an unresolvable home is reported when run starts
+	d.configPath, _ = appconfig.DefaultPath()
+	d.secret = secrets.Store{}.Get
 	return d
 }
 
@@ -57,6 +66,7 @@ func runCommand(args []string, d deps) int {
 	fs.Var(&protect, "protect", "resource-name pattern to protect, * is a wildcard (repeatable), e.g. --protect '*prod*'")
 	auditLog := fs.String("audit-log", d.auditPath, "audit log file (default: $XDG_STATE_HOME/lagaam/audit.jsonl)")
 	recordDir := fs.String("record", "", "write sanitized request fixtures to this directory")
+	configFile := fs.String("config", "", "configuration file (default: $XDG_CONFIG_HOME/lagaam/lagaam.yaml)")
 	verbose := fs.Bool("verbose", false, "log every proxied request to stderr")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -89,6 +99,16 @@ func runCommand(args []string, d deps) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// Configuration comes from the user's own directory or an explicit flag, never from the
+	// working directory, which the agent can write to.
+	var cfg appconfig.Config
+	if path := cmp.Or(*configFile, d.configPath); path != "" {
+		if cfg, err = appconfig.Load(path, *configFile != ""); err != nil {
+			return fail(d, err)
+		}
+	}
+	protected := append(append([]string(nil), cfg.Protect...), protect...)
+
 	// Real credentials: loaded in the parent, retrieved now so a bad role fails before the
 	// agent starts. They never enter the agent's environment.
 	loadCtx, loadCancel := context.WithTimeout(ctx, 30*time.Second)
@@ -113,7 +133,7 @@ func runCommand(args []string, d deps) int {
 		level = slog.LevelInfo
 	}
 	logger := slog.New(slog.NewTextHandler(d.stderr, &slog.HandlerOptions{Level: level}))
-	pol, err := newCedarPolicy(*principal, protect)
+	pol, err := newCedarPolicy(*principal, protected)
 	if err != nil {
 		return fail(d, err)
 	}
@@ -126,6 +146,22 @@ func runCommand(args []string, d deps) int {
 		Credentials:       creds,
 		Transport:         d.transport,
 		Logger:            logger,
+	}
+	if cfg.Approvals.URL != "" {
+		// Fail now, not at the first risky call: a configured approval service that cannot be
+		// used is a mistake to report.
+		secretCtx, secretCancel := context.WithTimeout(ctx, time.Minute)
+		key, err := d.secret(secretCtx, cfg.Approvals.HMACKey)
+		secretCancel()
+		if err != nil {
+			return fail(d, fmt.Errorf("approvals: %w", err))
+		}
+		client, err := approvalapi.NewClient(cfg.Approvals.URL, []byte(key), nil)
+		if err != nil {
+			return fail(d, err)
+		}
+		pcfg.Approver = &approval.Broker{API: client, Grants: &policy.Grants{}, Timeout: cfg.Approvals.Timeout, Logger: logger}
+		fmt.Fprintf(d.stderr, "lagaam: approvals go to %s\n", cfg.Approvals.URL)
 	}
 	if *auditLog != "" {
 		lg, err := audit.Open(*auditLog)
@@ -165,7 +201,7 @@ func runCommand(args []string, d deps) int {
 
 	endpoint := "http://" + ln.Addr().String()
 	fmt.Fprintf(d.stderr, "lagaam: session %s, proxy on %s, re-signing as %s\n", sessionID, ln.Addr(), *roleARN)
-	fmt.Fprintf(d.stderr, "lagaam: default policy pack, %d protected pattern(s)\n", len(protect))
+	fmt.Fprintf(d.stderr, "lagaam: default policy pack, %d protected pattern(s)\n", len(protected))
 
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.stdin, d.stdout, d.stderr
