@@ -115,3 +115,6 @@ Rounak's edits applied: Should-have list, chunk-signed wording, video script, Pl
 
 ## 2026-12-19: `lagaam run --policies FILE`
 A user file replaces the built-in pack; a bad or missing file stops the run before the agent starts. The approval-stack forbid is added to any custom pack under the id `lagaam-approvals-guard`. `explain` takes the same flag.
+
+## 2026-12-19: EC2 denial errors
+EC2 uses its own envelope (`<Response><Errors>`), so refusals now use it; before, the CLI could not read them. Classification still says Query. The test drives the real EC2 SDK client.

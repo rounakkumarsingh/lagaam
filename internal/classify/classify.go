@@ -24,6 +24,7 @@ const (
 	ProtocolQuery             // operation in the Action parameter
 	ProtocolRESTXML           // S3: method, path, query and headers pick the operation
 	ProtocolRESTJSON          // Lambda: method and path pick the operation
+	ProtocolEC2               // only an error shape: EC2 is classified as Query
 )
 
 // String returns a short name for logs and errors.

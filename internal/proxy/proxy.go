@@ -266,6 +266,9 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 	if res.Protocol != classify.ProtocolUnknown {
 		p = res.Protocol
 	}
+	if auth.Service == "ec2" {
+		p = classify.ProtocolEC2 // classified as Query, but its errors have their own envelope
+	}
 	if s.cfg.Recorder != nil {
 		if err := s.cfg.Recorder.Record(newCapture(r, body, res)); err != nil {
 			s.log.Warn("could not record request", "error", err.Error())
@@ -503,6 +506,9 @@ func guessProtocol(r *http.Request) classify.Protocol {
 	if a, err := sigv4.ParseAuthorization(r.Header.Get("Authorization")); err == nil {
 		if p := classify.RESTProtocol(a.Service); p != classify.ProtocolUnknown {
 			return p
+		}
+		if a.Service == "ec2" {
+			return classify.ProtocolEC2
 		}
 	}
 	if r.Header.Get("X-Amz-Target") != "" {
