@@ -111,8 +111,10 @@ const maxResource = 1024
 var (
 	jsonResourceKey   = map[string]string{"dynamodb": "TableName"}
 	queryResourceKeys = map[string][]string{
-		"iam": {"UserName", "RoleName", "GroupName", "PolicyArn", "InstanceProfileName"},
-		"sts": {"RoleArn"},
+		"iam":            {"UserName", "RoleName", "GroupName", "PolicyArn", "InstanceProfileName"},
+		"sts":            {"RoleArn"},
+		"rds":            {"DBInstanceIdentifier", "DBClusterIdentifier", "DBSnapshotIdentifier", "DBClusterSnapshotIdentifier"},
+		"cloudformation": {"StackName", "StackSetName"},
 	}
 )
 

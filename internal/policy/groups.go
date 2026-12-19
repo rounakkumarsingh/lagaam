@@ -24,6 +24,15 @@ var groupOverrides = map[string]string{
 	"dynamodb:ExecuteTransaction":    GroupDestroy,
 	"sts:GetSessionToken":            GroupPrivilege,
 	"sts:GetFederationToken":         GroupPrivilege,
+
+	// A stack update or change set can replace or delete resources (DESIGN, threat model).
+	"cloudformation:UpdateStack":          GroupDestroy,
+	"cloudformation:UpdateStackSet":       GroupDestroy,
+	"cloudformation:UpdateStackInstances": GroupDestroy,
+	"cloudformation:ExecuteChangeSet":     GroupDestroy,
+
+	// Reads by name, but it writes execution state.
+	"lambda:CheckpointDurableExecution": GroupWrite,
 }
 
 // verbGroups assigns a group by the verb an operation name starts with.
