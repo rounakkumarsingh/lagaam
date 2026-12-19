@@ -76,3 +76,6 @@ Scans the environment, `~/.aws`, shell histories and `.env` files for `AKIA`/`AS
 
 ## 2026-12-19: group overrides (Rounak's picks)
 Multipart and copy are ordinary writes. Permission changes (bucket policy, ACLs, public access block, Lambda and resource policies) are Privilege; S3 lifecycle and DynamoDB TTL are Destroy. A test checks every S3/Lambda override names a real operation. Audit fsync stays per entry.
+
+## 2026-12-19: `lagaam init`
+Moves the broker key into 1Password (JSON template on stdin, never argv) or the keyring, and only edits files after reading the key back. `run` with a `broker:` section reads nothing from `~/.aws`. Tested against temporary directories and fakes only; the real `op` and keyring paths are unverified.

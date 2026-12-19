@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
 )
 
 // A configuration that cannot be honoured must stop the run before the agent starts.
@@ -50,5 +52,24 @@ func TestRunConfig(t *testing.T) {
 				t.Error("the key was printed")
 			}
 		})
+	}
+}
+
+// A broker section in lagaam.yaml is resolved and handed to the loader.
+func TestRunUsesTheBrokerKey(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "lagaam.yaml")
+	write(t, path, "broker:\n  access_key_id: keyring:id\n  secret_access_key: keyring:secret\n")
+	var got *aws.Credentials
+	var stderr strings.Builder
+	exit := runCommand([]string{"--config", path, "--role-arn", "arn:aws:iam::123456789012:role/lagaam-agent", "--", "true"},
+		deps{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &stderr, environ: baseEnv(),
+			secret: func(_ context.Context, ref string) (string, error) { return "value of " + ref, nil },
+			loadCreds: func(ctx context.Context, broker *aws.Credentials, roleARN, region, session string) (aws.CredentialsProvider, string, error) {
+				got = broker
+				return fakeLoader(ctx, broker, roleARN, region, session)
+			}})
+	if exit != 0 || got == nil || got.AccessKeyID != "value of keyring:id" || got.SecretAccessKey != "value of keyring:secret" {
+		t.Errorf("exit = %d, broker = %+v, stderr = %q", exit, got, stderr.String())
 	}
 }

@@ -26,6 +26,8 @@ func realMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return logCommand(ctx, args[1:], stdout, stderr, pollInterval)
+	case "init":
+		return initCommand(args[1:], realInitDeps(os.Stdin, stdout, stderr))
 	case "doctor":
 		home, _ := os.UserHomeDir() // an empty home is reported by the command
 		return doctorCommand(args[1:], home, os.Environ(), stdout, stderr)
@@ -47,7 +49,10 @@ func usage(w io.Writer) {
 
   lagaam log [--file PATH] [-n N] [-f] [--json]
   lagaam verify-log [--file PATH]
+  lagaam init [--profile NAME] [--store op|keyring] [--vault NAME]
   lagaam doctor [--dir PROJECT]
+
+init: moves the broker access key from ~/.aws into 1Password or the OS keyring.
 
 doctor: looks for real AWS keys an agent running as you could read.
 

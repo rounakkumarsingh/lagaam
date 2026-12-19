@@ -99,6 +99,8 @@ func keyFiles(home, project string) []string {
 		".local/share/fish/fish_history", ".env"} {
 		out = append(out, filepath.Join(home, filepath.FromSlash(p)))
 	}
+	backups, _ := filepath.Glob(filepath.Join(home, ".aws", "credentials.*"))
+	out = append(out, backups...)
 	return append(out, envFiles(project)...)
 }
 

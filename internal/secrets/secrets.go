@@ -56,3 +56,11 @@ func opRead(ctx context.Context, ref string) (string, error) {
 	}
 	return string(out), nil
 }
+
+// SetKeyring stores value in the OS keyring under name, as read back by "keyring:name".
+func SetKeyring(name, value string) error {
+	if err := keyring.Set(Service, name, value); err != nil {
+		return fmt.Errorf("secrets: write keyring:%s: %w", name, err)
+	}
+	return nil
+}

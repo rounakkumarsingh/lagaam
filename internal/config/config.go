@@ -16,6 +16,14 @@ import (
 type Config struct {
 	Protect   []string  `yaml:"protect,omitempty"` // resource-name patterns, * is a wildcard
 	Approvals Approvals `yaml:"approvals,omitempty"`
+	Broker    Broker    `yaml:"broker,omitempty"`
+}
+
+// Broker holds secret references (op://... or keyring:NAME) to the broker user's access
+// key. Unset means the AWS SDK's default chain, which honours AWS_PROFILE.
+type Broker struct {
+	AccessKeyID     string `yaml:"access_key_id,omitempty"`
+	SecretAccessKey string `yaml:"secret_access_key,omitempty"`
 }
 
 // Approvals points at the deployed approval stack. An empty URL means none: calls that need
@@ -55,6 +63,9 @@ func Load(path string, required bool) (Config, error) {
 	dec.KnownFields(true)
 	if err := dec.Decode(&c); err != nil && !errors.Is(err, io.EOF) {
 		return Config{}, fmt.Errorf("config: %s: %w", path, err)
+	}
+	if (c.Broker.AccessKeyID == "") != (c.Broker.SecretAccessKey == "") {
+		return Config{}, fmt.Errorf("config: %s: broker needs both access_key_id and secret_access_key", path)
 	}
 	if c.Approvals.URL != "" && c.Approvals.HMACKey == "" {
 		return Config{}, fmt.Errorf("config: %s: approvals.url needs approvals.hmac_key", path)

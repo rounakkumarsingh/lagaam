@@ -36,7 +36,7 @@ func (staticProvider) Retrieve(context.Context) (aws.Credentials, error) {
 	return aws.Credentials{AccessKeyID: realKeyID, SecretAccessKey: realSecret, SessionToken: realToken}, nil
 }
 
-func fakeLoader(context.Context, string, string, string) (aws.CredentialsProvider, string, error) {
+func fakeLoader(context.Context, *aws.Credentials, string, string, string) (aws.CredentialsProvider, string, error) {
 	return staticProvider{}, "ap-south-1", nil
 }
 
@@ -87,7 +87,7 @@ func TestRunUsageErrors(t *testing.T) {
 		t.Parallel()
 		var stderr bytes.Buffer
 		d := deps{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &stderr, environ: nil,
-			loadCreds: func(context.Context, string, string, string) (aws.CredentialsProvider, string, error) {
+			loadCreds: func(context.Context, *aws.Credentials, string, string, string) (aws.CredentialsProvider, string, error) {
 				return nil, "", errors.New("AccessDenied: not authorized to assume")
 			}}
 		if got := runCommand([]string{"--role-arn", roleARN, "--", "true"}, d); got != 1 {

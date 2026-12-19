@@ -86,6 +86,19 @@ approvals:
   timeout: 90s             # shorter than Claude Code's 120 s command timeout
 ```
 
+## Optional: move the broker key off disk
+
+```bash
+./bin/lagaam init --store op --vault Lagaam   # asks before changing anything
+unset AWS_PROFILE
+./bin/lagaam doctor
+```
+
+This stores the key from the `lagaam-broker` profile in 1Password (or `--store keyring`),
+adds a `broker:` section to `lagaam.yaml`, backs up the credentials file and removes the
+key's two lines. Delete the backup once `lagaam run` works. After this, step 7 needs no
+`AWS_PROFILE`. The `op` path has only been tested against a fake `op`.
+
 ## 7. Check it
 
 ```bash

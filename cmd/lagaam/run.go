@@ -18,6 +18,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
@@ -32,7 +33,7 @@ import (
 
 // credentialLoader returns the provider the proxy re-signs with and the region the agent will
 // use. It runs in the parent, before the agent's environment is built.
-type credentialLoader func(ctx context.Context, roleARN, region, sessionName string) (aws.CredentialsProvider, string, error)
+type credentialLoader func(ctx context.Context, broker *aws.Credentials, roleARN, region, sessionName string) (aws.CredentialsProvider, string, error)
 
 // deps are the things `run` needs from the outside world, replaceable in tests.
 type deps struct {
@@ -112,8 +113,18 @@ func runCommand(args []string, d deps) int {
 	// Real credentials: loaded in the parent, retrieved now so a bad role fails before the
 	// agent starts. They never enter the agent's environment.
 	loadCtx, loadCancel := context.WithTimeout(ctx, 30*time.Second)
-	creds, resolvedRegion, err := d.loadCreds(loadCtx, *roleARN, *region, "lagaam-"+sessionID)
-	loadCancel()
+	defer loadCancel()
+	var broker *aws.Credentials // nil: the SDK's default chain (AWS_PROFILE)
+	if cfg.Broker.AccessKeyID != "" {
+		id, idErr := d.secret(loadCtx, cfg.Broker.AccessKeyID)
+		key, keyErr := d.secret(loadCtx, cfg.Broker.SecretAccessKey)
+		if err := errors.Join(idErr, keyErr); err != nil {
+			fmt.Fprintf(d.stderr, "lagaam run: broker key: %v\n", err)
+			return 1
+		}
+		broker = &aws.Credentials{AccessKeyID: id, SecretAccessKey: key, Source: "lagaam.yaml broker"}
+	}
+	creds, resolvedRegion, err := d.loadCreds(loadCtx, broker, *roleARN, *region, "lagaam-"+sessionID)
 	if err != nil {
 		return fail(d, fmt.Errorf("could not assume %s: %w", *roleARN, err))
 	}
@@ -287,14 +298,21 @@ func resolveRegion(configured string) string {
 // loadAWSCredentials resolves the region and an assume-role provider from the caller's
 // normal AWS configuration (environment, shared files, SSO), then fetches the first set of
 // credentials. The returned provider caches and refreshes them.
-func loadAWSCredentials(ctx context.Context, roleARN, region, sessionName string) (aws.CredentialsProvider, string, error) {
-	var opts []func(*config.LoadOptions) error
-	if region != "" {
-		opts = append(opts, config.WithRegion(region))
-	}
-	cfg, err := config.LoadDefaultConfig(ctx, opts...)
-	if err != nil {
-		return nil, "", fmt.Errorf("load AWS configuration: %w", err)
+func loadAWSCredentials(ctx context.Context, broker *aws.Credentials, roleARN, region, sessionName string) (aws.CredentialsProvider, string, error) {
+	var cfg aws.Config
+	if broker != nil {
+		// Nothing is read from ~/.aws: the key came from the user's secret store.
+		cfg = aws.Config{Credentials: credentials.StaticCredentialsProvider{Value: *broker},
+			Region: cmp.Or(region, os.Getenv("AWS_REGION"), os.Getenv("AWS_DEFAULT_REGION"))}
+	} else {
+		var opts []func(*config.LoadOptions) error
+		if region != "" {
+			opts = append(opts, config.WithRegion(region))
+		}
+		var err error
+		if cfg, err = config.LoadDefaultConfig(ctx, opts...); err != nil {
+			return nil, "", fmt.Errorf("load AWS configuration: %w", err)
+		}
 	}
 	cfg.Region = resolveRegion(cfg.Region)
 	provider := aws.NewCredentialsCache(stscreds.NewAssumeRoleProvider(sts.NewFromConfig(cfg), roleARN,
