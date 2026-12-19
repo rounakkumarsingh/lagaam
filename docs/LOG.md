@@ -50,3 +50,7 @@ Re-recorded (CLI 56, boto3 24): every fixture classifies as expected, including 
 
 ## 2026-12-19: CloudFormation groups, RDS and stack names
 `UpdateStack`/`UpdateStackSet`/`ExecuteChangeSet` were plain Write by verb prefix; DESIGN's threat model says Destroy. It was masked only because an unextracted stack name counted as protected, so the override went in before `StackName` extraction. RDS identifiers are extracted too (two different ones = unknown = protected). `lambda:CheckpointDurableExecution` starts with "Check" but writes, so it is Write.
+
+## 2026-12-19: forwarding for all the must-have services
+`DefaultResolver` now covers sts, dynamodb, s3, lambda, ec2, rds, cloudformation and iam (global: signed for us-east-1 even though the agent signs ap-south-1). Anything else, execute-api included, is refused. S3 re-signs with path double-encoding off.
+S3 `UNSIGNED-PAYLOAD` and trailer uploads stream through unbuffered; signed-hash S3 and Lambda bodies are buffered up to 16 MB (the CLI's multipart parts are 8 MB). Chunk-signed payloads stay refused. Fixed on the way: a `Connection: x-amz-copy-source` header could have made the forwarded request a different operation from the classified one. Not yet run against real AWS.

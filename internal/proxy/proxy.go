@@ -29,6 +29,10 @@ import (
 // DefaultMaxBodyBytes caps buffered JSON and Query request bodies at 1 MB.
 const DefaultMaxBodyBytes = 1 << 20
 
+// DefaultMaxRESTBodyBytes caps buffered S3 and Lambda bodies whose hash the agent signed.
+// The CLI and SDKs split larger S3 uploads into 8 MB parts.
+const DefaultMaxRESTBodyBytes = 16 << 20
+
 // DefaultShutdownTimeout is how long in-flight requests get to finish after shutdown starts.
 const DefaultShutdownTimeout = 10 * time.Second
 
@@ -65,9 +69,10 @@ type Config struct {
 	Agent     string            // agent (Cedar principal) name for audit entries
 	Logger    *slog.Logger      // default: slog.Default()
 
-	MaxBodyBytes    int64            // default: DefaultMaxBodyBytes
-	ShutdownTimeout time.Duration    // default: DefaultShutdownTimeout
-	Now             func() time.Time // default: time.Now
+	MaxBodyBytes     int64            // JSON and Query; default: DefaultMaxBodyBytes
+	MaxRESTBodyBytes int64            // S3 and Lambda; default: DefaultMaxRESTBodyBytes
+	ShutdownTimeout  time.Duration    // default: DefaultShutdownTimeout
+	Now              func() time.Time // default: time.Now
 }
 
 // Server is the local AWS proxy. It implements http.Handler.
@@ -111,6 +116,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.MaxBodyBytes <= 0 {
 		cfg.MaxBodyBytes = DefaultMaxBodyBytes
+	}
+	if cfg.MaxRESTBodyBytes <= 0 {
+		cfg.MaxRESTBodyBytes = DefaultMaxRESTBodyBytes
 	}
 	if cfg.ShutdownTimeout <= 0 {
 		cfg.ShutdownTimeout = DefaultShutdownTimeout
@@ -186,18 +194,34 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 	p := guessProtocol(r)
 	ctx := r.Context()
 
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes))
-	if err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
+	// The scope names the service before the signature is checked. It only chooses how the
+	// body is read; the signature, which covers the scope, is verified next.
+	scope, _ := sigv4.ParseAuthorization(r.Header.Get("Authorization"))
+	payload := r.Header.Get("X-Amz-Content-Sha256")
+
+	// An S3 upload whose body is not covered by the signature is streamed, never buffered:
+	// the method, path, query and headers already identify the operation.
+	streaming := scope.Service == "s3" && (payload == unsignedPayload || payload == unsignedTrailer)
+
+	var body []byte
+	if !streaming {
+		limit := s.cfg.MaxBodyBytes
+		if classify.RESTProtocol(scope.Service) != classify.ProtocolUnknown {
+			limit = s.cfg.MaxRESTBodyBytes
+		}
+		var err error
+		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+		if err != nil {
 			o.decision = "rejected"
-			awserr.Error(p, http.StatusRequestEntityTooLarge, awserr.CodeRequestTooLarge,
-				fmt.Sprintf("Lagaam only buffers JSON and Query requests up to %d bytes.", s.cfg.MaxBodyBytes)).Write(w)
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				awserr.Error(p, http.StatusRequestEntityTooLarge, awserr.CodeRequestTooLarge,
+					fmt.Sprintf("Lagaam only buffers this kind of request up to %d bytes. Use a multipart upload with parts no larger than that.", limit)).Write(w)
+				return
+			}
+			awserr.Error(p, http.StatusBadRequest, "InvalidRequest", "Lagaam could not read the request body.").Write(w)
 			return
 		}
-		o.decision = "rejected"
-		awserr.Error(p, http.StatusBadRequest, "InvalidRequest", "Lagaam could not read the request body.").Write(w)
-		return
 	}
 
 	// 1. Local authentication: the request must be signed with this session's placeholder secret.
@@ -215,11 +239,12 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 		return
 	}
 
-	// Chunk-signed and trailer uploads need aws-chunked re-signing, which comes with S3.
-	if strings.HasPrefix(r.Header.Get("X-Amz-Content-Sha256"), "STREAMING-") {
+	// Chunk-signed uploads would need every chunk re-signed, which is not supported. Trailer
+	// uploads pass through for S3 only; elsewhere the body is needed to classify.
+	if strings.HasPrefix(payload, "STREAMING-") && !streaming {
 		o.decision = "rejected"
 		awserr.Error(p, http.StatusNotImplemented, "NotImplemented",
-			"Lagaam does not support streaming (aws-chunked) payload signing yet.").Write(w)
+			"Lagaam does not support chunk-signed (aws-chunked) payloads. Set request_checksum_calculation = when_required in the AWS config.").Write(w)
 		return
 	}
 
@@ -257,7 +282,7 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 	}
 
 	// 4. Resolve the upstream from the signed scope only.
-	host, ok := s.cfg.Resolver(auth.Service, auth.Region)
+	up, ok := s.cfg.Resolver(auth.Service, auth.Region)
 	if !ok {
 		o.decision = "deny"
 		awserr.AccessDenied(p, fmt.Sprintf("Lagaam does not support service %q in region %q yet.", auth.Service, auth.Region)).Write(w)
@@ -265,7 +290,7 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 	}
 
 	// 5. Re-sign with the real role credentials and forward.
-	out, payloadHash := s.outbound(ctx, r, body, host)
+	out, payloadHash := s.outbound(ctx, r, body, streaming, up.Host)
 	creds, err := s.cfg.Credentials.Retrieve(ctx)
 	if err != nil {
 		s.log.Error("could not retrieve role credentials", "error", err.Error())
@@ -273,7 +298,7 @@ func (s *Server) handle(w *statusWriter, r *http.Request, o *outcome) {
 			"Lagaam could not obtain the role credentials it re-signs requests with. Check the terminal running `lagaam run`.").Write(w)
 		return
 	}
-	if err := s.cfg.Signer.Sign(ctx, out, creds, payloadHash, auth.Service, auth.Region, s.cfg.Now()); err != nil {
+	if err := s.cfg.Signer.Sign(ctx, out, creds, payloadHash, auth.Service, up.Region, s.cfg.Now()); err != nil {
 		s.log.Error("could not re-sign request", "error", err.Error())
 		awserr.Error(p, http.StatusInternalServerError, awserr.CodeInternalFailure, "Lagaam could not re-sign the request.").Write(w)
 		return
@@ -320,9 +345,16 @@ func (s *Server) audit(start time.Time, o *outcome, status int) {
 	}
 }
 
+// Payload hash values that do not cover the body.
+const (
+	unsignedPayload = "UNSIGNED-PAYLOAD"
+	unsignedTrailer = "STREAMING-UNSIGNED-PAYLOAD-TRAILER"
+)
+
 // outbound builds the upstream request: same method, path, query and body, with the agent's
-// credentials and hop-by-hop headers removed. It returns the payload hash to sign with.
-func (s *Server) outbound(ctx context.Context, r *http.Request, body []byte, host string) (*http.Request, string) {
+// credentials and hop-by-hop headers removed. It returns the payload hash to sign with. When
+// streaming, body is nil and the agent's body is piped through as it arrives.
+func (s *Server) outbound(ctx context.Context, r *http.Request, body []byte, streaming bool, host string) (*http.Request, string) {
 	u := url.URL{Scheme: "https", Host: host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
 	if u.Path == "" {
 		u.Path = "/"
@@ -335,9 +367,17 @@ func (s *Server) outbound(ctx context.Context, r *http.Request, body []byte, hos
 		out = out.WithContext(ctx)
 	}
 
+	if streaming && r.ContentLength != 0 {
+		out.Body = io.NopCloser(r.Body)
+		out.GetBody = nil
+		out.ContentLength = r.ContentLength
+	}
+
 	drop := connectionTokens(r.Header)
 	for k, vs := range r.Header {
-		if hopByHop[k] || dropOnForward[k] || drop[k] {
+		// An X-Amz-* header can change which operation runs (x-amz-copy-source), so a
+		// Connection header cannot make the forwarded request differ from the classified one.
+		if hopByHop[k] || dropOnForward[k] || (drop[k] && !strings.HasPrefix(k, "X-Amz-")) {
 			continue
 		}
 		out.Header[k] = append([]string(nil), vs...)
@@ -348,7 +388,7 @@ func (s *Server) outbound(ctx context.Context, r *http.Request, body []byte, hos
 	switch orig := r.Header.Get("X-Amz-Content-Sha256"); {
 	case orig == "":
 		// DynamoDB and STS do not send it; none is added.
-	case orig == "UNSIGNED-PAYLOAD":
+	case orig == unsignedPayload || (streaming && orig == unsignedTrailer):
 		out.Header.Set("X-Amz-Content-Sha256", orig)
 		payloadHash = orig
 	default:

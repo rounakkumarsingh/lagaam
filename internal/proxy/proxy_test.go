@@ -168,7 +168,7 @@ func (h *harness) signed(t *testing.T, sp reqSpec) *http.Request {
 		req.Header.Set("X-Amz-Content-Sha256", payload)
 	}
 	err = v4.NewSigner().SignHTTP(context.Background(), aws.Credentials{AccessKeyID: sp.keyID, SecretAccessKey: sp.secret},
-		req, payload, sp.service, sp.region, time.Now())
+		req, payload, sp.service, sp.region, time.Now(), func(o *v4.SignerOptions) { o.DisableURIPathEscaping = sp.service == "s3" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,9 +385,9 @@ func TestRejections(t *testing.T) {
 				sp.body = strings.Repeat("x", 101)
 				return h.signed(t, sp)
 			}},
-		{name: "service not supported yet", status: 403, wantCode: "AccessDeniedException", wantMsg: `"ec2"`,
+		{name: "service not supported yet", status: 403, wantCode: "AccessDeniedException", wantMsg: `"sqs"`,
 			build: func(t *testing.T, h *harness) *http.Request {
-				return h.signed(t, reqSpec{method: "GET", path: "/", service: "ec2"})
+				return h.signed(t, reqSpec{method: "GET", path: "/", service: "sqs"})
 			}},
 		{name: "region that is not a region", status: 403, wantCode: "AccessDeniedException", wantMsg: "not support",
 			build: func(t *testing.T, h *harness) *http.Request {
@@ -593,7 +593,9 @@ func TestResponseIsStreamed(t *testing.T) {
 // S3 clients parse an XML <Error>; a JSON denial would reach the agent as an opaque 403.
 func TestS3DenialIsXML(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	h := newHarness(t, func(c *Config) {
+		c.Policy = policyFunc(func(classify.Result) Decision { return Decision{Reason: "not allowed here."} })
+	})
 	resp, body := do(t, h.signed(t, reqSpec{method: "GET", path: "/bucket", service: "s3"}))
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403\n%s", resp.StatusCode, body)
@@ -607,7 +609,7 @@ func TestS3DenialIsXML(t *testing.T) {
 	if err := xml.Unmarshal([]byte(body), &e); err != nil {
 		t.Fatalf("body is not an S3 <Error>: %v\n%s", err, body)
 	}
-	if e.Code != "AccessDenied" || !strings.Contains(e.Message, `"s3"`) || e.RequestId == "" {
+	if e.Code != "AccessDenied" || !strings.Contains(e.Message, "s3:") || e.RequestId == "" {
 		t.Errorf("unexpected error %+v", e)
 	}
 	if resp.Header.Get("X-Amz-Request-Id") == "" {
@@ -621,7 +623,9 @@ func TestS3DenialIsXML(t *testing.T) {
 // Lambda clients read the error type from X-Amzn-Errortype in a JSON body.
 func TestLambdaDenialIsRESTJSON(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	h := newHarness(t, func(c *Config) {
+		c.Policy = policyFunc(func(classify.Result) Decision { return Decision{Reason: "not allowed here."} })
+	})
 	resp, body := do(t, h.signed(t, reqSpec{method: "GET", path: "/2015-03-31/functions", service: "lambda"}))
 	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Amzn-Errortype") != "AccessDeniedException" ||
 		resp.Header.Get("Content-Type") != "application/json" {

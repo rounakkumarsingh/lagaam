@@ -84,7 +84,7 @@ func TestAuditEntries(t *testing.T) {
 			wantEntry: audit.Entry{Action: "unknown:unknown", Decision: "unauthenticated", Forwarded: false, Status: 403}},
 		{name: "service not supported",
 			build: func(t *testing.T, h *harness) *http.Request {
-				return h.signed(t, reqSpec{method: "GET", path: "/", service: "ec2"})
+				return h.signed(t, reqSpec{method: "GET", path: "/", service: "sqs"})
 			},
 			wantEntry: audit.Entry{Decision: "deny", Forwarded: false, Status: 403}},
 	}
