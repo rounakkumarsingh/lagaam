@@ -385,7 +385,7 @@ Done when: Claude Code trying `DeleteTable` gets a readable deny, locally.
 - [ ] Terraform check noted in README
 - [x] CI badge + coverage
 - [x] WRITEUP.md draft
-- [ ] Optional: SigV4 vectors
+- [x] Optional: SigV4 vectors
 - [ ] Optional: `lagaam suggest`
 - [ ] 10 PM freeze, two clean rehearsals, voiceover
 

@@ -1,6 +1,7 @@
 package sigv4
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -212,15 +214,23 @@ func canonicalQuery(raw string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: query string: %w", ErrMalformed, err)
 	}
-	pairs := make([]string, 0, len(values))
+	// Sort by key and only then by value. Sorting the joined "key=value" strings would put
+	// "a-b" before "a", because '-', '.', '%' and the digits sort before '='.
+	pairs := make([][2]string, 0, len(values))
 	for k, vs := range values {
 		ek := uriEncode(k, false)
 		for _, v := range vs {
-			pairs = append(pairs, ek+"="+uriEncode(v, false))
+			pairs = append(pairs, [2]string{ek, uriEncode(v, false)})
 		}
 	}
-	sort.Strings(pairs)
-	return strings.Join(pairs, "&"), nil
+	slices.SortFunc(pairs, func(a, b [2]string) int {
+		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]))
+	})
+	joined := make([]string, len(pairs))
+	for i, p := range pairs {
+		joined[i] = p[0] + "=" + p[1]
+	}
+	return strings.Join(joined, "&"), nil
 }
 
 // headerValue returns the canonical value of a header: each value trimmed, runs of spaces and

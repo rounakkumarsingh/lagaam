@@ -136,3 +136,6 @@ CI badge added; coverage is 92.2% for `classify` and 87.6% for `policy`, typed i
 
 ## 2026-12-19: WRITEUP.md drafted
 Draft article with TODO markers for AWS latency, scenario results, Kiro and Terraform. Numbers counted from the repo today.
+
+## 2026-12-19: published SigV4 vectors
+The AWS test suite (copied from smithy-rs, Apache 2.0) found a bug: the verifier sorted query parameters as joined `key=value`, putting `Param-3` before `Param`. It now sorts by key, then value. Ten vectors stay as recorded differences: six expect path normalisation (we refuse, fail closed), three write paths unencoded, one is inconsistent in the suite itself.
