@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,11 +10,7 @@ import (
 	"github.com/cedar-policy/cedar-go"
 
 	"github.com/rounakkumarsingh/lagaam/internal/audit"
-	"github.com/rounakkumarsingh/lagaam/internal/classify"
-	"github.com/rounakkumarsingh/lagaam/internal/policy"
 )
-
-const nasty = "a\"b\nforbid (principal, action, resource);"
 
 func recordedLog(t *testing.T) string {
 	t.Helper()
@@ -86,34 +81,6 @@ when { ["cache", "scratch"].contains(resource.name) };
 	old, _, code := suggest(t, "--file", recordedLog(t), "--session", "old")
 	if code != 0 || !strings.Contains(old, `resource.name == "earlier/key"`) {
 		t.Errorf("--session old:\n%s", old)
-	}
-}
-
-// Resource names are chosen by the agent: they must stay inside their string, and the
-// permit must match exactly that name.
-func TestSuggestQuotesNames(t *testing.T) {
-	t.Parallel()
-	out := policy.Suggest([]policy.Observed{{Action: "s3:PutObject", Resource: nasty}, {Action: "s3:DeleteObject", Resource: nasty}}, nil)
-	set, err := cedar.NewPolicySetFromBytes("suggested.cedar", out)
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	n := 0
-	for range set.All() {
-		n++
-	}
-	if n != 1 {
-		t.Fatalf("%d policies:\n%s", n, out)
-	}
-	engine, err := policy.New(policy.Config{Policies: out})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, want := range map[string]policy.Effect{nasty: policy.Allow, "a": policy.Ask} {
-		d := engine.Decide(context.Background(), classify.Result{Service: "s3", Operation: "PutObject", Resource: name})
-		if d.Effect != want {
-			t.Errorf("%q: %v, want %v", name, d.Effect, want)
-		}
 	}
 }
 

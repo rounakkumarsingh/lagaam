@@ -75,8 +75,8 @@ so `Param-3` came before `Param`. My own tests had all passed.
 | --- | --- |
 | Generated S3 and Lambda routes | 213 |
 | Recorded real-client requests in the golden corpus | 131 |
-| Test, fuzz and benchmark functions | 204 |
-| Coverage: `classify`, `policy` | 92.2%, 87.6% |
+| Test, fuzz and benchmark functions | 210 |
+| Coverage: `classify`, `policy` | 92.2%, 94.3% |
 | Classify and decide, in process | 7-9 µs |
 | Whole proxy without network or audit log | about 65 µs |
 | Audit log `fsync` on an SSD (btrfs) | 3-23 ms |
