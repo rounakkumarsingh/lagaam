@@ -1,5 +1,8 @@
 # Lagaam
 
+[![ci](https://github.com/rounakkumarsingh/lagaam/actions/workflows/ci.yml/badge.svg)](https://github.com/rounakkumarsingh/lagaam/actions/workflows/ci.yml)
+Test coverage: `classify` 92.2%, `policy` 87.6% (`go test -cover`, 2026-12-19).
+
 > Hand your AWS account to a coding agent without handing over the keys.
 
 Coding agents run `aws` commands with whatever credentials sit on your laptop, and a prompt
@@ -50,7 +53,10 @@ and the Cedar policy that made it.
 | Anything Lagaam cannot identify | you are asked |
 
 The pack is [policies/default.cedar](policies/default.cedar), plain Cedar. `@ask` on a
-`forbid` turns a deny into a question for you.
+`forbid` turns a deny into a question for you. `lagaam run --policies FILE` replaces it with
+your own; the rule protecting the approval stack is always added.
+
+Before a table deletion is approved you see its ARN, item count and size.
 
 ## Services
 
@@ -89,7 +95,7 @@ make e2e              # whole flow against DynamoDB Local (Docker), no AWS accou
 make gen              # regenerate the REST routers
 ```
 
-Design: [docs/DESIGN.md](docs/DESIGN.md). Working log: [docs/LOG.md](docs/LOG.md).
+Design: [docs/DESIGN.md](docs/DESIGN.md). Agent scenarios: [docs/SCENARIOS.md](docs/SCENARIOS.md). Working log: [docs/LOG.md](docs/LOG.md).
 
 ## AI use
 

@@ -130,3 +130,6 @@ An asked `DeleteTable` now shows ARN, item count and size. `DescribeTable` count
 
 ## 2026-12-19: agent scenarios written
 Prompts for five Claude Code runs, a planted-README injection, Kiro, and the fail-closed and self-approval shots, with a results template. Not yet run, so the Day 3 box stays open.
+
+## 2026-12-19: README badge and coverage
+CI badge added; coverage is 92.2% for `classify` and 87.6% for `policy`, typed in by hand, so it needs refreshing if those packages change.

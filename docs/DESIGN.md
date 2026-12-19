@@ -383,7 +383,7 @@ Done when: Claude Code trying `DeleteTable` gets a readable deny, locally.
 - [ ] `bench-aws.sh` + BENCHMARKS.md
 - [ ] Agent scenarios recorded, SCENARIOS.md
 - [ ] Terraform check noted in README
-- [ ] CI badge + coverage
+- [x] CI badge + coverage
 - [ ] WRITEUP.md draft
 - [ ] Optional: SigV4 vectors
 - [ ] Optional: `lagaam suggest`
