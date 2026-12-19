@@ -65,13 +65,17 @@ unsigned uploads must stream without buffering. Separately, the AWS CLI gives up
 seconds while a person may take 90, so a retry has to join the question already on the phone,
 not ask a second one.
 
+Verification is where a quiet bug can hide. Late in the build I ran AWS's published SigV4
+test vectors, and they found one: my verifier sorted query parameters as `key=value` strings,
+so `Param-3` came before `Param`. My own tests had all passed.
+
 ## Numbers
 
 | Measure | Result |
 | --- | --- |
 | Generated S3 and Lambda routes | 213 |
 | Recorded real-client requests in the golden corpus | 131 |
-| Test, fuzz and benchmark functions | 200 |
+| Test, fuzz and benchmark functions | 204 |
 | Coverage: `classify`, `policy` | 92.2%, 87.6% |
 | Classify and decide, in process | 7-9 µs |
 | Whole proxy without network or audit log | about 65 µs |
@@ -82,6 +86,10 @@ not ask a second one.
 The unflattering one: on a real disk, flushing the audit log dominates everything else Lagaam
 does. I kept it, because a logged call should survive a power cut. Benchmarking also showed
 that each append was reading a megabyte of the log to find its last line; it now reads 4 KB.
+
+`lagaam suggest` reads the audit log and prints Cedar permit rules for exactly what a session
+did. It never permits deleting, identity changes or protected resources, and a human has to
+apply it.
 
 ## Threat model, briefly
 
