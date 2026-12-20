@@ -155,7 +155,7 @@ against malware running as your user.
 - **Not covered:** reading data, writes to unprotected resources, and services that act with
   their own role.
 
-The full table is in [THREAT_MODEL.md](THREAT_MODEL.md).
+The full table is in [THREAT_MODEL.md](https://github.com/rounakkumarsingh/lagaam/blob/main/docs/THREAT_MODEL.md).
 
 ## What's next
 
@@ -167,4 +167,4 @@ CloudWatch copy of the audit log, and resource tags in policies.
 I wrote the design before the event and built the project during it. **Claude Code wrote most
 of the code, including the core packages, under my design and review.** I made the design
 decisions, ran everything that touched AWS, and reviewed the results. The working log in
-[LOG.md](LOG.md) records what was decided and what broke.
+[LOG.md](https://github.com/rounakkumarsingh/lagaam/blob/main/docs/LOG.md) records what was decided and what broke.
