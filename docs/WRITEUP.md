@@ -116,7 +116,8 @@ The full table is in [THREAT_MODEL.md](THREAT_MODEL.md).
 Chunk-signed upload re-signing, blast radius for more services, a `--dry-run` mode, a
 CloudWatch copy of the audit log, and resource tags in policies.
 Terraform's AWS provider honours the endpoint variable, so a `terraform destroy` run by an
-agent is held like any other deletion. **[TODO: what you learned about Kiro]**
+agent is held like any other deletion. Kiro needed no changes: started under `lagaam run`, its command picked up the same
+endpoint and placeholder keys, and its delete of the production table was refused.
 
 ## How it was built, and the AI tools used
 

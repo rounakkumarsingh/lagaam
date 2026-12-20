@@ -359,7 +359,7 @@ Lagaam runs in its own classic AWS account in `ap-south-1`, separate from every 
 - [ ] `lagaam run -- <cmd>` sets up the environment and temporary config files
 - [ ] Record CLI v2 and boto3 fixtures for about 40 commands
 - [x] Check whether Terraform honours the endpoint variables, and write down the answer
-- [ ] Check that Kiro's AWS calls go through Lagaam
+- [x] Check that Kiro's AWS calls go through Lagaam
 
 Done when: `aws sts get-caller-identity` and `aws dynamodb list-tables` work through Lagaam with placeholder keys.
 
@@ -437,7 +437,7 @@ Settle the first three before Dec 17. The rest get answered on Day 1.
 - [ ] Check that the name "lagaam" is free on GitHub and as a Go module path.
 - [x] (Yes.) Does Terraform's AWS provider honour `AWS_ENDPOINT_URL`? The DataTalks.Club wipe went through Terraform, so the answer decides a line in the README.
 - [ ] Do CLI v2 and boto3 both respect path-style addressing from the temporary config?
-- [ ] Does Kiro make its AWS calls through the `aws` CLI or an SDK that reads the endpoint variables?
+- [x] Does Kiro make its AWS calls through the `aws` CLI or an SDK that reads the endpoint variables? Yes: its command went through the proxy (CLI 3.13.0).
 - [ ] Does `sam build` handle Go Lambdas from one `go.mod` at the repo root? The Makefile build method is the safe route; confirm on Day 3.
 - [ ] Optional: email contact@wemakedevs.org to confirm that a design doc written before the event counts as planning. The rules say it does, and they encourage questions before the clock starts.
 

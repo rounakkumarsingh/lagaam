@@ -151,3 +151,6 @@ Prints permit rules for one session (latest by default) from the audit log, scop
 
 ## 2026-12-20: Terraform goes through the proxy
 Terraform 1.17.3 with AWS provider 6.75.0 and an empty `provider "aws"` block sent STS and DynamoDB calls through Lagaam (local run, DynamoDB Local): an unanswered `destroy` was refused and the table survived. An identical retry within a minute gets the same timeout without a new message (by design, `lateRetry`). The `apply` wait error seen there also happens without Lagaam.
+
+## 2026-12-20: Kiro goes through the proxy
+Kiro CLI 3.13.0 under `lagaam run --as kiro` was refused `dynamodb:DeleteTable` on `lagaam-prod-users` in 4 ms, on real AWS (run by Rounak). Kiro asked for confirmation first; the refusal came from Lagaam after that.

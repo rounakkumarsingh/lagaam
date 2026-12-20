@@ -36,4 +36,5 @@ user, and this page says where the edges are.
   writes ask and deletes are refused outright.
 - **Chunk-signed uploads** (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`) are refused.
 - **Terraform** (1.17.3, AWS provider 6.75.0) sends its calls through Lagaam with an empty `provider "aws"` block: checked locally against DynamoDB Local, where `destroy` was held and the table survived. A provider block that sets `endpoints`, keys or a profile bypasses it.
-- **Kiro** has not been checked yet.
+- **Kiro** (CLI 3.13.0) goes through Lagaam: its attempt to delete a protected table from `kiro-cli chat` was
+  refused. Only a command it ran itself was checked, not every tool it has.
