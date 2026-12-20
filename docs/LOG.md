@@ -148,3 +148,6 @@ Prints permit rules for one session (latest by default) from the audit log, scop
 
 ## 2026-12-19: coverage claim corrected
 `suggest` lowered `policy` coverage to 64.8% while the README still said 87.6%, because its tests sat in `cmd/lagaam`. Tests now live with the package: 94.3%. Also fixed a wrong note: the bypass command fails even when signed in.
+
+## 2026-12-20: Terraform goes through the proxy
+Terraform 1.17.3 with AWS provider 6.75.0 and an empty `provider "aws"` block sent STS and DynamoDB calls through Lagaam (local run, DynamoDB Local): an unanswered `destroy` was refused and the table survived. An identical retry within a minute gets the same timeout without a new message (by design, `lateRetry`). The `apply` wait error seen there also happens without Lagaam.

@@ -358,7 +358,7 @@ Lagaam runs in its own classic AWS account in `ap-south-1`, separate from every 
 - [ ] Proxy verifies the placeholder signature, re-signs and forwards JSON and Query protocol calls
 - [ ] `lagaam run -- <cmd>` sets up the environment and temporary config files
 - [ ] Record CLI v2 and boto3 fixtures for about 40 commands
-- [ ] Check whether Terraform honours the endpoint variables, and write down the answer
+- [x] Check whether Terraform honours the endpoint variables, and write down the answer
 - [ ] Check that Kiro's AWS calls go through Lagaam
 
 Done when: `aws sts get-caller-identity` and `aws dynamodb list-tables` work through Lagaam with placeholder keys.
@@ -382,7 +382,7 @@ Done when: Claude Code trying `DeleteTable` gets a readable deny, locally.
 - [x] DeleteTable blast radius
 - [x] `bench-aws.sh` + BENCHMARKS.md
 - [ ] Agent scenarios recorded, SCENARIOS.md
-- [ ] Terraform check noted in README
+- [x] Terraform check noted in README
 - [x] CI badge + coverage
 - [x] WRITEUP.md draft
 - [x] Optional: SigV4 vectors
@@ -435,7 +435,7 @@ Settle the first three before Dec 17. The rest get answered on Day 1.
 
 - [ ] Solo, or one teammate with a clearly separate part (Discord bot, approval page and video)? The recommendation is solo, for clear credit.
 - [ ] Check that the name "lagaam" is free on GitHub and as a Go module path.
-- [ ] Does Terraform's AWS provider honour `AWS_ENDPOINT_URL`? The DataTalks.Club wipe went through Terraform, so the answer decides a line in the README.
+- [x] (Yes.) Does Terraform's AWS provider honour `AWS_ENDPOINT_URL`? The DataTalks.Club wipe went through Terraform, so the answer decides a line in the README.
 - [ ] Do CLI v2 and boto3 both respect path-style addressing from the temporary config?
 - [ ] Does Kiro make its AWS calls through the `aws` CLI or an SDK that reads the endpoint variables?
 - [ ] Does `sam build` handle Go Lambdas from one `go.mod` at the repo root? The Makefile build method is the safe route; confirm on Day 3.

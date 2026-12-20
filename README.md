@@ -64,6 +64,10 @@ your own; the rule protecting the approval stack is always added.
 
 Before a table deletion is approved you see its ARN, item count and size.
 
+Terraform goes through it too (checked with 1.17.3 and AWS provider 6.75.0, locally): run it under
+`lagaam run`, and a `destroy` waits for you. A `provider` block with its own `endpoints`, keys
+or profile goes around Lagaam.
+
 ## Services
 
 sts, dynamodb, s3, lambda, ec2, rds, iam, cloudformation. Anything else is refused. All eight have

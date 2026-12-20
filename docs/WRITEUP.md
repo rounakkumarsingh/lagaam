@@ -115,7 +115,8 @@ The full table is in [THREAT_MODEL.md](THREAT_MODEL.md).
 
 Chunk-signed upload re-signing, blast radius for more services, a `--dry-run` mode, a
 CloudWatch copy of the audit log, and resource tags in policies.
-**[TODO: what you learned about Terraform and Kiro]**
+Terraform's AWS provider honours the endpoint variable, so a `terraform destroy` run by an
+agent is held like any other deletion. **[TODO: what you learned about Kiro]**
 
 ## How it was built, and the AI tools used
 

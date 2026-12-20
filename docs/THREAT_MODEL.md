@@ -35,4 +35,5 @@ user, and this page says where the edges are.
 - **Unnamed resources.** Where Lagaam cannot name the target (EC2 instance ids, many ARNs),
   writes ask and deletes are refused outright.
 - **Chunk-signed uploads** (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`) are refused.
-- **Terraform and Kiro** have not been checked yet.
+- **Terraform** (1.17.3, AWS provider 6.75.0) sends its calls through Lagaam with an empty `provider "aws"` block: checked locally against DynamoDB Local, where `destroy` was held and the table survived. A provider block that sets `endpoints`, keys or a profile bypasses it.
+- **Kiro** has not been checked yet.
