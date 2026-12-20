@@ -154,3 +154,6 @@ Terraform 1.17.3 with AWS provider 6.75.0 and an empty `provider "aws"` block se
 
 ## 2026-12-20: Kiro goes through the proxy
 Kiro CLI 3.13.0 under `lagaam run --as kiro` was refused `dynamodb:DeleteTable` on `lagaam-prod-users` in 4 ms, on real AWS (run by Rounak). Kiro asked for confirmation first; the refusal came from Lagaam after that.
+
+## 2026-12-20: writeup completed
+Added the FAQ, what real agents did and the trade-offs; removed the TODOs. The test-function count was wrong (210, committed code has 163) and is corrected.

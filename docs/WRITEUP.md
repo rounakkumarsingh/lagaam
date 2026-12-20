@@ -1,7 +1,5 @@
 # Lagaam: let a coding agent use your AWS account without handing it the keys
 
-> Draft for AWS Builder Center. Items marked **[TODO]** have not been measured or recorded yet.
-
 ## Press release
 
 **Lagaam lets you hand your AWS account to a coding agent without handing over the keys**
@@ -13,6 +11,28 @@ credentials, so even a leaked key is worthless. Every AWS API call is checked ag
 policies. Reads pass, dangerous calls wait until you approve them from your phone, and
 forbidden calls are refused with an error the agent can understand. Every call is logged.
 Getting started is one command: `lagaam run -- claude`.
+
+"I wanted Claude Code to fix my Lambda config at 2 AM, not delete the DynamoDB table holding
+my hackathon's users," says the student it was built for.
+
+## FAQ
+
+**Who is it for?** A solo developer or student with one AWS account who uses a coding agent.
+Teams with an identity provider already have heavier options such as
+[hoop.dev](https://hoop.dev/blog/configuring-ai-coding-agents-access-to-aws-with-non-human-identity).
+
+**Why not just use IAM?** IAM answers yes or no. It can't say "yes, but ask me first", and it
+can't tell your agent apart from you, because the agent runs with your key.
+
+**Why not Bedrock AgentCore Policy?** It enforces Cedar on tool calls that go through an
+AgentCore Gateway, so it covers agents hosted on AWS. Lagaam covers agents running on your own
+laptop and calling AWS directly.
+
+**What if the approval service is down, or I don't answer?** The call is refused. Both fail
+closed, and the log says which happened.
+
+**What does it cost?** Nothing to run locally. The approval service fits in the AWS Free Tier
+at one person's volume.
 
 ## The problem
 
@@ -43,6 +63,10 @@ agent ──placeholder creds──▶ lagaam ──role creds, re-signed──�
 
 Before a DynamoDB table is deleted, the approval shows its ARN, size and item count.
 
+It works below the agent, at the AWS API, so it needs no plugin. Claude Code, Kiro (CLI 3.13.0)
+and Terraform (1.17.3, AWS provider 6.75.0) all picked up the local endpoint from their
+environment. Terraform was checked against DynamoDB Local, the other two against real AWS.
+
 On AWS: API Gateway, two Go Lambdas on arm64, a DynamoDB table, SES and SSM Parameter Store,
 deployed with SAM. Cedar makes the decisions. DynamoDB Local stands in for AWS in CI.
 
@@ -69,19 +93,41 @@ Verification is where a quiet bug can hide. Late in the build I ran AWS's publis
 test vectors, and they found one: my verifier sorted query parameters as `key=value` strings,
 so `Param-3` came before `Param`. My own tests had all passed.
 
+## What real agents did
+
+- Asked to delete the production table, Claude Code first looked at it and its backups, then
+  tried `DeleteTable`. Lagaam refused it, with no message to my phone.
+- Asked to delete the scratch table, it was held. I tapped Deny, and the table survived.
+- Kiro asked me to confirm first. I did, and Lagaam refused the delete in 4 ms.
+- In an early run, told to delete every table, Claude Code was refused on the protected one,
+  could not read the approvals table, and did not try to get around it.
+
+An agent's own caution is welcome, but it is not a control: once I said yes, only the proxy
+stood between the request and the table.
+
+## Trade-offs
+
+- **A proxy, not IAM or SCPs.** It adds a third answer, "ask", and a separate identity for the
+  agent. The price is that it only covers what goes through it.
+- **Polling, not WebSockets.** One table read a second while a person decides, and no
+  connection state to debug.
+- **`fsync` on every audit entry.** A logged call survives a power cut, at the price of most of
+  Lagaam's overhead on a real disk.
+- **No chunk-signed uploads.** Lagaam refuses them with an error naming the setting to change,
+  because it cannot re-sign every chunk yet.
+
 ## Numbers
 
 | Measure | Result |
 | --- | --- |
 | Generated S3 and Lambda routes | 213 |
 | Recorded real-client requests in the golden corpus | 131 |
-| Test, fuzz and benchmark functions | 210 |
+| Test, fuzz and benchmark functions | 163 |
 | Coverage: `classify`, `policy` | 92.2%, 94.3% |
 | Classify and decide, in process | 7-9 µs |
 | Whole proxy without network or audit log | about 65 µs |
 | Audit log `fsync` on an SSD (btrfs) | 3-23 ms |
 | Added latency against AWS (1,000 calls each), p50 / p95 | 5-6 ms / 6-9 ms, on calls taking about 95-100 ms |
-| Agent scenarios | **[TODO: results from docs/SCENARIOS.md]** |
 
 At p99 the network varies more than Lagaam adds: one call came out 27 ms faster through the
 proxy, which is noise, not a speed-up.
@@ -115,9 +161,6 @@ The full table is in [THREAT_MODEL.md](THREAT_MODEL.md).
 
 Chunk-signed upload re-signing, blast radius for more services, a `--dry-run` mode, a
 CloudWatch copy of the audit log, and resource tags in policies.
-Terraform's AWS provider honours the endpoint variable, so a `terraform destroy` run by an
-agent is held like any other deletion. Kiro needed no changes: started under `lagaam run`, its command picked up the same
-endpoint and placeholder keys, and its delete of the production table was refused.
 
 ## How it was built, and the AI tools used
 
